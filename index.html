@@ -516,6 +516,10 @@ let PORT=null; // portion editor state
 let ATAB='search';
 let syncSt='idle';
 let lastSync=null;
+// Changes made on this device that the Sheet doesn't have yet. Kept in storage so they survive
+// going offline. up/del = food log entries, fup/fdel = custom foods, linked = URL last synced with.
+let PEND={up:{},del:{},fup:{},fdel:{},linked:''};
+let syncRun=null, syncAgain=false;
 
 // camera
 let bcReader=null, bcOn=false;
@@ -532,6 +536,8 @@ function load(){
   LOG=lsG('nl_log',{});
   FOODS=lsG('nl_foods',[]);
   USAGE=lsG('nl_usage',{});
+  PEND={...PEND,...lsG('nl_pend',{})};
+  if(Object.keys(LOG).some(k=>!DAY_RE.test(k))){LOG=cleanLog(LOG);saveLog();}
   applyCfg();
 }
 function saveLog(){lsS('nl_log',LOG);}
@@ -569,7 +575,7 @@ function applyCfg(){
 function saveURL(){
   CFG.sheetURL=document.getElementById('urlInp').value.trim();
   lsS('nl_cfg',CFG);
-  toast('Connected');
+  toast(CFG.sheetURL?'Saved — syncing…':'Disconnected');
   updateSync();
   syncAll();
 }
@@ -577,7 +583,9 @@ function saveURL(){
 // ═══════════════════════════════════════
 //  DATE
 // ═══════════════════════════════════════
-const dk=(o=DAY)=>{const d=new Date();d.setDate(d.getDate()+o);return d.toISOString().slice(0,10);};
+// local calendar date (toISOString() is UTC, which rolls over to tomorrow in the evening)
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const dk=(o=DAY)=>{const d=new Date();d.setDate(d.getDate()+o);return ymd(d);};
 const dayE=()=>{const k=dk();if(!LOG[k])LOG[k]={};MEALS.forEach(m=>{if(!LOG[k][m])LOG[k][m]=[];});return LOG[k];};
 const fmtDay=o=>{if(o===0)return'Today';if(o===-1)return'Yesterday';const d=new Date();d.setDate(d.getDate()+o);return d.toLocaleDateString('en-CA',{weekday:'long',month:'short',day:'numeric'});};
 
@@ -640,14 +648,16 @@ function renderMeals(){
   });
 }
 
-function delE(meal,idx){dayE()[meal].splice(idx,1);saveLog();renderToday();if(CFG.sheetURL)syncLog();}
+function delE(meal,idx){const day=dk(),list=dayE()[meal];markDel(day,meal,idx);list.splice(idx,1);saveLog();renderToday();syncAll();}
 
 // open the portion editor on an already-logged entry (edit-in-place)
 function editLogged(meal,idx){
   const e=dayE()[meal][idx];if(!e)return;const q=e.qty||1;
+  const id=entryIds(dk(),meal,dayE()[meal])[idx];// a sync can reorder the list while this is open
   openPort({name:e.name,brand:e.brand||'',size:e.size||'1 serving',
     cal:(e.cal||0)/q,pro:(e.pro||0)/q,carb:(e.carb||0)/q,fat:(e.fat||0)/q,src:e.src},
     q,'edit',meal,idx);
+  PORT.id=id;
 }
 
 // ═══════════════════════════════════════
@@ -695,7 +705,7 @@ function renderRecent(){
     for(let i=0; i<7; i++){
       const d = new Date(today);
       d.setDate(d.getDate() - i);
-      const dStr = d.toISOString().slice(0,10);
+      const dStr = ymd(d);
       
       if(LOG[dStr]){
         MEALS.forEach(m => {
@@ -879,10 +889,11 @@ async function doSearch(){
 function autoSaveScanned(p,bc){
   if(!bc||!p||!p.name)return false;
   if(FOODS.some(f=>f.barcode===bc))return false; // already stored
-  FOODS.push({id:'cf'+Date.now(),name:p.name,brand:p.brand||'',size:p.size||'1 serving',
+  const nid='cf'+Date.now();markFood(nid);
+  FOODS.push({id:nid,name:p.name,brand:p.brand||'',size:p.size||'1 serving',
     cal:p.cal||0,pro:p.pro||0,carb:p.carb||0,fat:p.fat||0,fib:p.fib||0,sod:p.sod||0,
     barcode:bc,created:Date.now(),scanned:true});
-  saveFoods();if(CFG.sheetURL)syncFoods();
+  saveFoods();syncAll();
   return true;
 }
 
@@ -995,12 +1006,12 @@ function doAdd(){
     src:PENDING.src||'off',t:Date.now()});
 }
 function push(entry){
-  dayE()[SEL].push(entry);saveLog();
+  const list=dayE()[SEL];list.push(entry);saveLog();markUp(dk(),SEL,list.length-1);
   const q=entry.qty||1;
   recordUsage({name:entry.name,brand:entry.brand,size:entry.size,
     cal:(entry.cal||0)/q,pro:(entry.pro||0)/q,carb:(entry.carb||0)/q,fat:(entry.fat||0)/q,src:entry.src},q);
   renderToday();closeSheet();
-  toast(`Added to ${SEL}`);if(CFG.sheetURL)syncLog();
+  toast(`Added to ${SEL}`);syncAll();
 }
 
 // ═══════════════════════════════════════
@@ -1032,9 +1043,10 @@ function portSave(){
   if(!PORT)return;const f=PORT.food;
   const q=Math.max(.25,parseFloat(document.getElementById('portQ').value)||1);
   if(PORT.mode==='edit'){
-    const e=dayE()[PORT.meal][PORT.idx];
+    const items=dayE()[PORT.meal];PORT.idx=entryIds(dk(),PORT.meal,items).indexOf(PORT.id);
+    const e=items[PORT.idx];
     if(e){e.qty=q;e.cal=f.cal*q;e.pro=f.pro*q;e.carb=f.carb*q;e.fat=f.fat*q;
-      saveLog();renderToday();if(CFG.sheetURL)syncLog();}
+      saveLog();markUp(dk(),PORT.meal,PORT.idx);renderToday();syncAll();}
     closePort();toast('Amount updated');
   }else{
     const meal=PORT.meal||SEL;SEL=meal;
@@ -1128,9 +1140,9 @@ function getP(){
 function saveMy(){
   const f=getP();
   const ei=f.barcode?FOODS.findIndex(x=>x.barcode===f.barcode):-1;
-  if(ei>=0){FOODS[ei]={...FOODS[ei],...f,updated:Date.now()};toast('Updated in My Foods');}
-  else{FOODS.push({...f,id:'cf'+Date.now(),created:Date.now()});toast('Saved to My Foods');}
-  saveFoods();if(CFG.sheetURL)syncFoods();
+  if(ei>=0){FOODS[ei]={...FOODS[ei],...f,updated:Date.now()};markFood(FOODS[ei].id);toast('Updated in My Foods');}
+  else{const nid='cf'+Date.now();markFood(nid);FOODS.push({...f,id:nid,created:Date.now()});toast('Saved to My Foods');}
+  saveFoods();syncAll();
   
   // Clear the form fields after successful save
   ['pN','pBr','pSz','pCl','pPr','pCb','pFt','pFb','pSd','pBc'].forEach(id=>document.getElementById(id).value='');
@@ -1175,7 +1187,7 @@ function pinMy(i){
     count:(u&&u.count)||0,last:(u&&u.last)||Date.now(),lastQty:(u&&u.lastQty)||1,pinned:true};toast('Pinned to Frequent');}
   saveUsage();renderMy();
 }
-function delMy(i){FOODS.splice(i,1);saveFoods();renderMy();toast('Removed');}
+function delMy(i){markFood(FOODS[i].id,true);FOODS.splice(i,1);saveFoods();renderMy();toast('Removed');syncAll();}
 
 // ═══════════════════════════════════════
 //  SYNC
@@ -1185,33 +1197,145 @@ function updateSync(){
   if(!CFG.sheetURL){dot.className='sdot';lbl.textContent='Not connected';return;}
   if(syncSt==='sy'){dot.className='sdot sy';lbl.textContent='Syncing…';return;}
   if(syncSt==='ok'){dot.className='sdot ok';lbl.textContent=lastSync?`Synced ${lastSync}`:'Connected';return;}
-  if(syncSt==='er'){dot.className='sdot er';lbl.textContent='Sync error';return;}
+  if(syncSt==='er'){dot.className='sdot er';lbl.textContent='Sync failed — saved on this device';return;}
   dot.className='sdot';lbl.textContent='Connected';
 }
 function setSt(s){syncSt=s;if(s==='ok'){const n=new Date();lastSync=n.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});}updateSync();}
 
-async function syncAll(){if(!CFG.sheetURL)return;await syncLog();await syncFoods();await pull();}
+// Sync always PULLS first, merges, and only then writes, and only if the Sheet is out of date.
+// If the pull fails nothing is written, so an empty or offline device can't clear the Sheet.
+const DAY_RE=/^\d{4}-\d{2}-\d{2}$/;
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
-async function syncLog(){
-  if(!CFG.sheetURL)return;setSt('sy');
+// Sheets turns "2026-12-28" into a real date, which comes back as "Mon Dec 28 2026 00:00:00 GMT-0500 …"
+function dayKey(k){
+  k=String(k).trim();if(DAY_RE.test(k))return k;
+  let m=k.match(/^[A-Z][a-z]{2} ([A-Z][a-z]{2}) (\d{1,2}) (\d{4}) (\d{2}):/);
+  if(m&&MON.includes(m[1])){
+    const d=new Date(+m[3],MON.indexOf(m[1]),+m[2],12);
+    if(+m[4]>=12)d.setDate(d.getDate()+1);// midnight seen from a timezone further west
+    return ymd(d);
+  }
+  const d=new Date(k);return isNaN(d)?null:ymd(d);
+}
+const num=v=>+v||0;
+const emptyDay=()=>Object.fromEntries(MEALS.map(m=>[m,[]]));
+
+// Stable id per entry: time logged, or its contents for old entries without one. Repeats get #1, #2…
+function entryIds(day,meal,items){
+  const seen={};
+  return items.map(it=>{
+    const base=day+'|'+meal+'|'+(num(it.t)||[it.name,it.brand||'',num(it.qty),Math.round(num(it.cal))].join('~').toLowerCase());
+    const n=seen[base]=(seen[base]??-1)+1;return n?base+'#'+n:base;
+  });
+}
+// Fix date keys and fold duplicate copies of the same day together
+function cleanLog(raw){
+  const out={};
+  Object.keys(raw||{}).sort((a,b)=>DAY_RE.test(b)-DAY_RE.test(a)).forEach(k=>{
+    const day=dayKey(k);if(!day)return;
+    const tgt=out[day]=out[day]||emptyDay();
+    MEALS.forEach(meal=>{
+      const items=raw[k]?.[meal]||[],have=new Set(entryIds(day,meal,tgt[meal]));
+      entryIds(day,meal,items).forEach((id,i)=>{if(!have.has(id))tgt[meal].push(items[i]);});
+    });
+  });
+  return out;
+}
+
+const savePend=()=>lsS('nl_pend',PEND);
+let stampN=0;const stamp=()=>Date.now()+'.'+(++stampN);
+function markUp(day,meal,i){const id=entryIds(day,meal,LOG[day][meal])[i];if(!id)return;PEND.up[id]=stamp();delete PEND.del[id];savePend();}
+function markDel(day,meal,i){
+  const ids=entryIds(day,meal,LOG[day][meal]);if(!ids[i])return;
+  const base=ids[i].replace(/#\d+$/,'');
+  const id=ids.filter(x=>x.replace(/#\d+$/,'')===base).pop();// identical twins: the last one goes
+  PEND.del[id]=stamp();delete PEND.up[id];savePend();
+}
+function markFood(id,gone){PEND[gone?'fdel':'fup'][id]=stamp();delete PEND[gone?'fup':'fdel'][id];savePend();}
+
+// Merge two lists. Unsent local changes win; otherwise the Sheet wins.
+// trust = the Sheet is known complete, so something missing there was deleted on another device.
+function mergeList(remote,rIds,local,lIds,up,del,trust,combine){
+  const L=new Map(lIds.map((id,i)=>[id,local[i]])),R=new Set(rIds),out=[];
+  rIds.forEach((id,i)=>{
+    if(del[id])return;
+    const l=L.get(id);out.push(!l?remote[i]:up[id]?l:combine(l,remote[i]));
+  });
+  lIds.forEach((id,i)=>{if(!R.has(id)&&!del[id]&&(up[id]||!trust))out.push(local[i]);});
+  return out;
+}
+// The Sheet stores whole numbers, so keep the precise local copy unless it was really edited elsewhere
+const NUT=['cal','pro','carb','fat'];
+const combineEntry=(l,r)=>num(l.qty)===num(r.qty)&&NUT.every(k=>Math.round(num(l[k]))===Math.round(num(r[k])))?l
+  :{...l,qty:num(r.qty),...Object.fromEntries(NUT.map(k=>[k,num(r[k])]))};
+const combineFood=(l,r)=>['name','brand','size'].every(k=>String(l[k]||'')===String(r[k]||''))&&NUT.every(k=>num(l[k])===num(r[k]))?l:{...l,...r};
+
+const cleanEntry=it=>({...it,name:String(it.name??''),brand:String(it.brand??''),size:String(it.size??''),qty:num(it.qty)||1,
+  cal:num(it.cal),pro:num(it.pro),carb:num(it.carb),fat:num(it.fat),t:num(it.t)||undefined});
+const cleanFood=f=>({...f,id:String(f.id),name:String(f.name??''),brand:String(f.brand??''),size:String(f.size??''),barcode:f.barcode?String(f.barcode):null});
+function toRows(log){
   const rows=[];
-  Object.entries(LOG).forEach(([date,meals])=>MEALS.forEach(meal=>(meals[meal]||[]).forEach(it=>rows.push({date,meal,name:it.name,brand:it.brand||'',size:it.size||'',qty:it.qty,cal:Math.round(it.cal),pro:Math.round(it.pro),carb:Math.round(it.carb),fat:Math.round(it.fat),src:it.src||'off',t:it.t}))));
-  try{await fetch(CFG.sheetURL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'syncLog',rows})});setSt('ok');}
-  catch{setSt('er');}
+  Object.keys(log).sort().forEach(date=>MEALS.forEach(meal=>(log[date][meal]||[]).forEach(it=>rows.push({date,meal,name:it.name,brand:it.brand||'',size:it.size||'',qty:it.qty,
+    cal:Math.round(num(it.cal)),pro:Math.round(num(it.pro)),carb:Math.round(num(it.carb)),fat:Math.round(num(it.fat)),src:it.src||'off',t:it.t||''}))));
+  return rows;
 }
-async function syncFoods(){
-  if(!CFG.sheetURL||!FOODS.length)return;
-  try{await fetch(CFG.sheetURL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'syncFoods',foods:FOODS})});}catch{}
+const foodRows=fs=>JSON.stringify(fs.map(f=>[f.id,f.name,f.brand||'',f.size||'',...NUT.map(k=>num(f[k])),num(f.fib),num(f.sod)]));
+
+async function post(body){
+  const r=await fetch(CFG.sheetURL,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain'},body:JSON.stringify(body)});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const d=await r.json();if(d.status!=='ok')throw new Error(d.msg||'Script error');
 }
-async function pull(){
-  if(!CFG.sheetURL)return;
+// Forget the changes that were just sent, but keep any made while sending
+function clearSent(keys,sent){keys.forEach(k=>Object.entries(sent[k]).forEach(([id,v])=>{if(PEND[k][id]===v)delete PEND[k][id];}));savePend();}
+
+function syncAll(){
+  if(!CFG.sheetURL){updateSync();return Promise.resolve();}
+  if(syncRun){syncAgain=true;return syncRun;}
+  syncRun=(async()=>{
+    do{syncAgain=false;await syncOnce();}while(syncAgain&&syncSt==='ok');
+  })().finally(()=>{syncRun=null;});
+  return syncRun;
+}
+
+async function syncOnce(){
+  setSt('sy');const url=CFG.sheetURL;
   try{
-    const r=await fetch(CFG.sheetURL+'?action=pull&t='+Date.now());
-    if(!r.ok)return;const d=await r.json();
-    if(d.log){Object.entries(d.log).forEach(([dt,meals])=>{if(!LOG[dt])LOG[dt]=meals;});saveLog();renderToday();}
-    if(d.foods?.length){d.foods.forEach(f=>{if(!FOODS.find(x=>x.id===f.id))FOODS.push(f);});saveFoods();}
+    const r=await fetch(url+'?action=pull&t='+Date.now());
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const d=await r.json();
+    if(d.status!=='ok'||!d.log)throw new Error(d.msg||'Unexpected reply');
+    if(url!==CFG.sheetURL){syncAgain=true;setSt('ok');return;}
+
+    // merge (no awaits here, so nothing can change underneath)
+    const known=PEND.linked===url,safe=known&&d.v>=2;
+    const remote=cleanLog(d.log);Object.values(remote).forEach(ms=>MEALS.forEach(m=>ms[m]=ms[m].map(cleanEntry)));
+    const local=cleanLog(LOG),merged={};
+    [...new Set([...Object.keys(remote),...Object.keys(local)])].sort().forEach(day=>{
+      const R=remote[day],Lo=local[day]||emptyDay();merged[day]=emptyDay();
+      MEALS.forEach(m=>{
+        const rl=R?R[m]:[];
+        merged[day][m]=mergeList(rl,entryIds(day,m,rl),Lo[m],entryIds(day,m,Lo[m]),PEND.up,PEND.del,safe&&!!R,combineEntry);
+      });
+    });
+    const rFoods=(d.foods||[]).map(cleanFood);
+    const foods=mergeList(rFoods,rFoods.map(f=>f.id),FOODS,FOODS.map(f=>String(f.id)),PEND.fup,PEND.fdel,safe&&rFoods.length>0,combineFood);
+    LOG=merged;FOODS=foods;saveLog();saveFoods();
+    const sent=JSON.parse(JSON.stringify(PEND));
+    const rows=toRows(merged),logDirty=JSON.stringify(rows)!==JSON.stringify(toRows(remote))||Object.keys(d.log).some(k=>!DAY_RE.test(k))&&d.v>=2;
+    const foodsDirty=foodRows(foods)!==foodRows(rFoods);
+    renderToday();renderStats();if(ATAB==='myfoods')renderMy();
+
+    if(logDirty)await post({action:'syncLog',rows,confirmEmpty:!rows.length});
+    clearSent(['up','del'],sent);
+    if(foodsDirty)await post({action:'syncFoods',foods,confirmEmpty:!foods.length});
+    clearSent(['fup','fdel'],sent);
+    PEND.linked=url;savePend();
     setSt('ok');
-  }catch{setSt('ok');}// write-only if GET fails (CORS)
+  }catch(err){
+    console.error('Sync failed:',err);setSt('er');// changes stay in PEND and go out next time
+  }
 }
 
 // ═══════════════════════════════════════
@@ -1227,11 +1351,14 @@ function importData(e){
   const r=new FileReader();r.onload=ev=>{
     try{
       const d=JSON.parse(ev.target.result);
-      if(d.log){LOG={...LOG,...d.log};saveLog();}
-      if(d.foods?.length){d.foods.forEach(f=>{if(!FOODS.find(x=>x.id===f.id))FOODS.push(f);});saveFoods();}
+      if(d.log){
+        const restored=cleanLog(d.log);LOG={...LOG,...restored};saveLog();
+        Object.entries(restored).forEach(([day,ms])=>MEALS.forEach(m=>(ms[m]||[]).forEach((_,i)=>markUp(day,m,i))));
+      }
+      if(d.foods?.length){d.foods.forEach(f=>{if(!FOODS.find(x=>x.id===f.id)){FOODS.push(f);markFood(f.id);}});saveFoods();}
       if(d.usage){USAGE={...USAGE,...d.usage};saveUsage();}
       if(d.cfg){CFG={...CFG,...d.cfg};lsS('nl_cfg',CFG);applyCfg();}
-      renderToday();renderStats();
+      renderToday();renderStats();updateSync();syncAll();
       toast(`Restored ${Object.keys(d.log||{}).length} days`);
     }catch{toast('Invalid file');}
   };r.readAsText(f);e.target.value='';
@@ -1258,50 +1385,67 @@ function renderStats(){
 // ═══════════════════════════════════════
 //  GUIDE & SCRIPT
 // ═══════════════════════════════════════
-const SCRIPT=`function doPost(e) {
+const SCRIPT=`// NutriLog sync script v2
+function doPost(e) {
+  var lock = LockService.getScriptLock();
   try {
+    lock.waitLock(30000);
     var d = JSON.parse(e.postData.contents);
     var ss = SpreadsheetApp.getActiveSpreadsheet();
 
     if (d.action === 'syncLog') {
-      var s = ss.getSheetByName('FoodLog') || ss.insertSheet('FoodLog');
-      if (s.getLastRow() === 0) {
-        s.appendRow(['Date','Meal','Food','Brand','Size','Qty','Cal','Pro','Carb','Fat','Src','Time']);
-        s.getRange(1,1,1,12).setFontWeight('bold');
-      }
-      if (s.getLastRow() > 1) s.deleteRows(2, s.getLastRow()-1);
-      (d.rows||[]).forEach(function(r){
-        s.appendRow([r.date,r.meal,r.name,r.brand,r.size,r.qty,r.cal,r.pro,r.carb,r.fat,r.src,r.t]);
-      });
+      writeAll(ss, 'FoodLog',
+        ['Date','Meal','Food','Brand','Size','Qty','Cal','Pro','Carb','Fat','Src','Time'],
+        (d.rows||[]).map(function(r){
+          return [r.date,r.meal,r.name,r.brand||'',r.size||'',r.qty,r.cal,r.pro,r.carb,r.fat,r.src||'',r.t||''];
+        }), [1,2,3,4,5,11], d.confirmEmpty);
     }
 
     if (d.action === 'syncFoods') {
-      var fs = ss.getSheetByName('CustomFoods') || ss.insertSheet('CustomFoods');
-      fs.clearContents();
-      fs.appendRow(['ID','Name','Brand','Size','Cal','Pro','Carb','Fat','Fib','Sod','Barcode','Created']);
-      fs.getRange(1,1,1,12).setFontWeight('bold');
-      (d.foods||[]).forEach(function(f){
-        fs.appendRow([f.id,f.name,f.brand||'',f.size,f.cal,f.pro,f.carb,f.fat,f.fib||0,f.sod||0,f.barcode||'',f.created||'']);
-      });
+      writeAll(ss, 'CustomFoods',
+        ['ID','Name','Brand','Size','Cal','Pro','Carb','Fat','Fib','Sod','Barcode','Created'],
+        (d.foods||[]).map(function(f){
+          return [f.id,f.name,f.brand||'',f.size||'',f.cal||0,f.pro||0,f.carb||0,f.fat||0,f.fib||0,f.sod||0,f.barcode||'',f.created||''];
+        }), [1,2,3,4,11], d.confirmEmpty);
     }
 
-    return ContentService.createTextOutput(JSON.stringify({status:'ok'}))
-      .setMimeType(ContentService.MimeType.JSON);
+    return reply({status:'ok', v:2});
   } catch(err) {
-    return ContentService.createTextOutput(JSON.stringify({status:'error',msg:err.toString()}))
-      .setMimeType(ContentService.MimeType.JSON);
+    return reply({status:'error', msg:err.toString()});
+  } finally {
+    lock.releaseLock();
   }
 }
 
+// Replaces the sheet contents in one write. Refuses to replace real data with nothing.
+function writeAll(ss, name, head, rows, textCols, confirmEmpty) {
+  var s = ss.getSheetByName(name) || ss.insertSheet(name);
+  var old = Math.max(s.getLastRow() - 1, 0);
+  if (!rows.length && old > 0 && !confirmEmpty) throw new Error('Refused to clear ' + name);
+  s.getRange(1,1,1,head.length).setValues([head]).setFontWeight('bold');
+  if (rows.length) {
+    var need = rows.length + 1 - s.getMaxRows();
+    if (need > 0) s.insertRowsAfter(s.getMaxRows(), need);
+    textCols.forEach(function(c){ s.getRange(2,c,rows.length,1).setNumberFormat('@'); });
+    s.getRange(2,1,rows.length,head.length).setValues(rows);
+  }
+  if (old > rows.length) s.getRange(rows.length+2,1,old-rows.length,head.length).clearContent();
+  SpreadsheetApp.flush();
+}
+
 function doGet(e) {
+  var lock = LockService.getScriptLock();
   try {
+    lock.waitLock(30000);
     var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var res = {status:'ok', log:{}, foods:[]};
+    var tz = ss.getSpreadsheetTimeZone();
+    var res = {status:'ok', v:2, log:{}, foods:[]};
 
     var ls = ss.getSheetByName('FoodLog');
     if (ls && ls.getLastRow() > 1) {
       ls.getRange(2,1,ls.getLastRow()-1,12).getValues().forEach(function(r){
         var dt=r[0],meal=r[1]; if(!dt||!meal) return;
+        if (Object.prototype.toString.call(dt) === '[object Date]') dt = Utilities.formatDate(dt, tz, 'yyyy-MM-dd');
         if(!res.log[dt]) res.log[dt]={Breakfast:[],Lunch:[],Dinner:[],Snacks:[]};
         if(!res.log[dt][meal]) res.log[dt][meal]=[];
         res.log[dt][meal].push({name:r[2],brand:r[3],size:r[4],qty:r[5],cal:r[6],pro:r[7],carb:r[8],fat:r[9],src:r[10],t:r[11]});
@@ -1316,12 +1460,16 @@ function doGet(e) {
       });
     }
 
-    return ContentService.createTextOutput(JSON.stringify(res))
-      .setMimeType(ContentService.MimeType.JSON);
+    return reply(res);
   } catch(err) {
-    return ContentService.createTextOutput(JSON.stringify({status:'error',msg:err.toString()}))
-      .setMimeType(ContentService.MimeType.JSON);
+    return reply({status:'error', msg:err.toString()});
+  } finally {
+    lock.releaseLock();
   }
+}
+
+function reply(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }`;
 
 function openGuide(){document.getElementById('scriptTxt').textContent=SCRIPT;document.getElementById('guideOv').classList.add('on');}
@@ -1344,7 +1492,7 @@ load();
 renderToday();
 updateSync();
 renderStats();
-if(CFG.sheetURL)setTimeout(pull,600);
+if(CFG.sheetURL)setTimeout(syncAll,600);
 </script>
 
 </body>
