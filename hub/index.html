@@ -276,6 +276,7 @@ async function once(){
     keep();
     const out={};Object.entries(META).forEach(([k,m])=>{if(m.dirty)out[k]={t:m.t,v:k in u?u[k]:null};});
     if(Object.keys(out).length){await ask(c,'save',{units:out});Object.entries(out).forEach(([k,o])=>{if(META[k]?.t===o.t)META[k].dirty=0;});keep();}
+    takeBooks(money?.books);
     syncMsg='';lastSync=new Date();
   }catch(e){syncMsg=e.name==='AbortError'||e instanceof TypeError?'Couldn’t reach Google. Changes are safe on this device.':e.message;console.error('Backup:',e);}
   wake();
@@ -529,10 +530,10 @@ function dress(){wearLook();const k=document.documentElement.dataset.theme;if(k=
 const looksHtml=()=>{const now=lsRaw('hub_look')||'glass';return`<div class="looks">${LOOKS.map(([k,n])=>`<button class="look" data-theme="${k}" data-act="look" data-v="${k}" ${press(now===k)}><span class="pv">${scene(k)}</span><span class="nm"><i style="background:var(--accent)"></i>${n}</span></button>`).join('')}</div><button class="chip" style="margin-top:12px" data-act="look" data-v="daily" ${press(now==='daily')}>A different look every day</button>`;};
 
 /* ───────── screens ───────── */
-const TABS=[['today','Today','M4 11l8-7 8 7v9h-5v-6H9v6H4z'],['goals','Goals','M6 21V4M6 5h12l-3 4 3 4H6'],['meals','Meals','M7 3v8M4 3v5a3 3 0 006 0V3M7 11v10M17 3c-2 1-3 4-3 7 0 2 1 3 3 3zM17 13v8'],['trends','Trends','M4 20V11M10 20V5M16 20v-7M21 20H3'],['check','Week','M5 4h14v17H5zM9 2v4M15 2v4M8 13l3 3 5-6'],['words','Writing','M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14']];
+const TABS=[['today','Today','M4 11l8-7 8 7v9h-5v-6H9v6H4z'],['goals','Goals','M6 21V4M6 5h12l-3 4 3 4H6'],['meals','Meals','M7 3v8M4 3v5a3 3 0 006 0V3M7 11v10M17 3c-2 1-3 4-3 7 0 2 1 3 3 3zM17 13v8'],['books','Books','M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14'],['words','Writing','M4 20l1-5L16 4l4 4L9 19zM14 6l4 4'],['trends','Trends','M4 20V11M10 20V5M16 20v-7M21 20H3']];
 function render(){
-  const f={today:vToday,goals:vGoals,meals:vMeals,trends:vTrends,check:vCheck,words:vWords}[tab];
-  $('#nav').innerHTML=TABS.map(([k,l,d])=>`<button data-act="tab" data-v="${k}" ${k===tab?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${l}</button>`).join('');
+  const f={today:vToday,goals:vGoals,meals:vMeals,trends:vTrends,check:vCheck,books:vBooks,words:vWords}[tab];
+  $('#nav').innerHTML=TABS.map(([k,l,d])=>`<button data-act="tab" data-v="${k}" ${k===(tab==='check'?'goals':tab)?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${l}</button>`).join('');
   $('#main').innerHTML=f();
 }
 const head=(t,s)=>{$('#title').textContent=t;$('#sub').textContent=s;};
@@ -562,7 +563,7 @@ function vToday(){
   if(!now)return nav+log;
   const fh=useFH(),fm=fh&&fhMeal(t),meals=fh?(fm?[{id:fm.recipe,title:fm.title}]:[]):(S.plan[mon]?.meals||[]).filter(m=>m.day===dow(t)),ev=fh?fhEvents():[];
   const due=S.last.filter(isDue),mem=S.quotes.filter(q=>q.date.slice(5)===t.slice(5)&&q.date<t),goal=(S.weeks[mon]||{}).goal;
-  return nav+`<div class="tiles">${tiles()}</div>`+(mem.length?`<section class="card"><p class="muted" style="margin-bottom:8px">On this day</p>${mem.map(q=>`<p class="say" style="margin:0 0 6px">${esc(q.text)} <span class="muted">${q.date.slice(0,4)}</span></p>`).join('')}</section>`:'')
+  return nav+`<div class="tiles">${tiles()}${readTile()}</div>`+(mem.length?`<section class="card"><p class="muted" style="margin-bottom:8px">On this day</p>${mem.map(q=>`<p class="say" style="margin:0 0 6px">${esc(q.text)} <span class="muted">${q.date.slice(0,4)}</span></p>`).join('')}</section>`:'')
   +due.map(i=>`<section class="card due row between"><span class="grow"><b style="font-weight:600">${esc(i.name)}</b><br><span class="muted">Last done ${ago(since(i))}</span></span><button class="btn" data-act="did" data-v="${esc(i.id)}">Done today</button></section>`).join('')
   +log+`<section class="card dinner"><p class="muted">Dinner tonight</p>${meals.length
      ?meals.map(m=>`<p class="big">${esc(m.title)}</p>${m.id?`<a href="/Family-Recipes/#/r/${encodeURIComponent(m.id)}">Open recipe</a>`:''}`).join('')
@@ -626,7 +627,7 @@ function vCheck(){
   head('Weekly check-in','A few minutes, once a week');
   const w=S.weeks[ckWeek]||{},a=weekStats(ckWeek),b=weekStats(add(ckWeek,-7)),pg=(S.weeks[add(ckWeek,-7)]||{});
   const rows=[['Mood','mood',v=>v.toFixed(1)+' of 5'],['Energy','energy',v=>v.toFixed(1)+' of 5'],['Sleep','sleep',v=>v.toFixed(1)+' h'],['Bedtime','bed',bedStr],['Steps a day','steps',n0],['Coffees a day','cof',v=>v.toFixed(1)],['Habits done','hab',v=>Math.round(v)+'%'],['Words written','words',n0],['Calories a day','cal',n0],['Weight','weight',v=>wv(v).toFixed(1)+' '+wUnit()]].filter(r=>!(r[1]==='cal'&&S.hide.food)&&!(r[1]==='weight'&&S.hide.weight)&&(a[r[1]]!=null||b[r[1]]!=null));
-  return weekNav(ckWeek,'ck')+`<section class="card"><label class="f"><span>One goal for the week</span><input type="text" data-chg="goal" value="${esc(w.goal)}" placeholder="Something you can finish by Sunday" maxlength="140"></label>
+  return `<button class="btn text" style="margin:-6px 0 6px" data-act="tab" data-v="goals">← Goals</button>`+weekNav(ckWeek,'ck')+`<section class="card"><label class="f"><span>One goal for the week</span><input type="text" data-chg="goal" value="${esc(w.goal)}" placeholder="Something you can finish by Sunday" maxlength="140"></label>
    ${w.goal?`<p class="muted" style="margin-bottom:8px">How did it go?</p><div class="seg">${[['yes','Done'],['part','Partly'],['no','Not this time']].map(([k,l])=>`<button class="chip" data-act="gdone" data-v="${k}" ${press(w.done===k)}>${l}</button>`).join('')}</div>`:pg.goal?`<p class="muted">Last week: ${esc(pg.goal)}${pg.done==='yes'?' (done)':''}</p>`:''}</section>
   <h2>How the week looked</h2><section class="card">${rows.length?rows.map(([l,k,f])=>`<div class="stat"><span>${l}</span><b>${a[k]!=null?f(a[k]):'–'}</b><span class="muted">${b[k]!=null?'was '+f(b[k]):''}</span></div>`).join(''):'<p class="muted">Check things off on the Today screen and your averages show up here, next to the week before.</p>'}</section>
   <h2>Reflect</h2><section class="card"><label class="f"><span>What went well?</span><textarea data-chg="well">${esc(w.well)}</textarea></label><label class="f" style="margin:0"><span>What would you change next week?</span><textarea data-chg="change">${esc(w.change)}</textarea></label></section>`;
@@ -699,7 +700,8 @@ function vGoals(){
   return (A.length?`<button class="btn main" style="width:100%;margin-bottom:${W.length?4:16}px" data-act="goalNew">Add a goal</button>${A.length>4?'<p class="muted" style="margin:10px 0 0">You have '+A.length+' going. Two or three at a time is easiest to keep up, and it’s fine to let one go.</p>':''}`
     :`<section class="card dinner"><p class="big">Pick something small</p><p style="margin-bottom:14px">The ideas are sized from what you already log, one step up from where you are. They tick themselves off as you use Today.</p><button class="btn main" data-act="goalNew">See ideas</button></section>`)
   +(W.length?`<h2>This week</h2>${W.map(goalCard).join('')}`:'')+(F.length?`<h2>Working towards</h2>${F.map(goalCard).join('')}`:'')
-  +(D.length?`<h2>Accomplished</h2><section class="card">${D.map(g=>`<button class="pick" data-act="goalEdit" data-v="${esc(g.id)}">${esc(gName(g))}<small>${WEEKLY[g.k]?gOften(g)+', finished ':''}${fmt(g.done,{month:'long',day:'numeric',year:'numeric'})}${g.met?`, met ${g.met[0]} of ${g.met[1]} weeks`:''}</small></button>`).join('')}</section>`:'');
+  +(D.length?`<h2>Accomplished</h2><section class="card">${D.map(g=>`<button class="pick" data-act="goalEdit" data-v="${esc(g.id)}">${esc(gName(g))}<small>${WEEKLY[g.k]?gOften(g)+', finished ':''}${fmt(g.done,{month:'long',day:'numeric',year:'numeric'})}${g.met?`, met ${g.met[0]} of ${g.met[1]} weeks`:''}</small></button>`).join('')}</section>`:'')
+  +`<button class="card row between" style="width:100%;text-align:left;margin-top:16px" data-act="tab" data-v="check"><span class="grow"><b style="font-weight:600">Weekly check-in</b><br><span class="muted">Your averages, one goal for the week, and how it went</span></span><span class="muted" aria-hidden="true">›</span></button>`;
 }
 function goalsToday(){
   const A=S.goals.filter(g=>!g.done);
@@ -806,16 +808,48 @@ function vWords(){
   head('Writing','A little at a time');
   const W=S.write,t=today(),y=t.slice(0,4),tot=num(W.start)+Object.values(W.log).reduce((a,b)=>a+num(b),0),last=Array.from({length:14},(_,i)=>add(t,i-13)),mx=Math.max(1,...last.map(d=>num(W.log[d])));
   const recent=last.reduce((s,d)=>s+num(W.log[d]),0)/14,left=num(W.target)-tot;
-  const grp=(k,l)=>{const bs=S.books.filter(b=>b.status===k);if(!bs.length)return'';return`<h2>${l}</h2><section class="card">${bs.map(b=>`<div class="book"><div class="row between"><div class="grow"><h3>${esc(b.title)}</h3>${b.author?`<p class="muted">${esc(b.author)}</p>`:''}</div><button class="btn text" data-act="book" data-v="${esc(b.k)}">Edit</button></div>${k==='reading'?`<div class="row"><input type="range" min="0" max="100" value="${num(b.pct)}" data-chg="pct" data-v="${esc(b.k)}" aria-label="Progress in ${esc(b.title)}"><b style="min-width:48px;text-align:right">${num(b.pct)}%</b></div>`:k==='done'?`<p class="muted">${b.rating?num(b.rating)+' of 5 stars':'Not rated'}${b.fin?', finished '+fmt(b.fin):''}</p>`:''}</div>`).join('')}</section>`;};
-  const fin=S.books.filter(b=>b.status==='done'&&(b.fin||'').startsWith(y)).length;
   return `<h2 class="row between" style="margin-top:0">${esc(W.name||'Writing')}<button class="btn text" style="font-family:'DM Sans',sans-serif;font-size:1rem" data-act="wset">Edit</button></h2>
   <section class="card"><span class="big2">${n0(tot)}</span> <span class="muted">words${W.target?` of ${n0(W.target)}`:''}</span>${W.target?`<div class="bar"><i style="width:${Math.min(100,tot/W.target*100)}%"></i></div>`:''}
    <form class="row" data-form="words" style="margin-top:14px"><input type="number" name="x" inputmode="numeric" step="1" placeholder="Words written today" aria-label="Words written today" required><button class="btn main">Add</button></form>
    <div class="cols" role="img" aria-label="Words per day over the last 14 days">${last.map(d=>`<i class="${num(W.log[d])>0?'on':''}" style="height:${Math.max(3,Math.max(0,num(W.log[d]))/mx*100)}%"></i>`).join('')}</div>
    <div class="row between muted" style="margin-top:4px"><span>${fmt(last[0])}</span><span>Today: ${n0(num(W.log[t]))}</span></div>
-   ${W.target&&left>0&&recent>=1?`<p class="muted" style="margin-top:10px">At your last two weeks’ pace, you’d reach ${n0(W.target)} around ${fmt(add(t,Math.min(36500,Math.ceil(left/recent))),{month:'long',year:'numeric'})}.</p>`:''}</section>
-  ${grp('reading','Reading now')}
-  ${grp('want','Want to read')}${grp('done','Finished'+(fin?`, ${fin} in ${y}`:''))}${grp('dnf','Didn’t finish')}`;
+   ${W.target&&left>0&&recent>=1?`<p class="muted" style="margin-top:10px">At your last two weeks’ pace, you’d reach ${n0(W.target)} around ${fmt(add(t,Math.min(36500,Math.ceil(left/recent))),{month:'long',year:'numeric'})}.</p>`:''}</section>`;
+}
+
+/* ───────── books ─────────
+   Reading Radar is where books get rated and shelved. A scheduled task sends a short summary of it with the money file (money.books).
+   Books it says she is reading join the list here; when one of those moves to read there, it is finished here too. */
+const bKey=t=>'r-'+norm(t).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,70);
+const bookOf=t=>S.books.find(b=>bKey(b.title)===bKey(t));
+const RR=()=>ls('hub_books',null);
+function takeBooks(x){
+  if(!x||!Array.isArray(x.reading))return;
+  const old=RR();if(old&&old.at>=x.at)return;
+  localStorage.setItem('hub_books',JSON.stringify(x));
+  x.reading.forEach(b=>{if(!bookOf(b.t))S.books.unshift({k:bKey(b.t),title:b.t,author:b.a||'',status:'reading',pct:0});});
+  (x.read||[]).forEach(b=>{const m=bookOf(b.t);if(m&&m.status==='reading'&&m.k.startsWith('r-')){m.status='done';m.fin=b.d||today();}});
+  (x.dnf||[]).forEach(b=>{const m=bookOf(b.t);if(m&&m.status==='reading'&&m.k.startsWith('r-'))m.status='dnf';});
+  settle();save();
+}
+const finished=y=>S.books.filter(b=>b.status==='done'&&(b.fin||'').startsWith(y));
+const starsOf=n=>n?'★'.repeat(n)+'☆'.repeat(5-n):'';
+function vBooks(){
+  const y=today().slice(0,4),x=RR(),now=S.books.filter(b=>b.status==='reading'),want=S.books.filter(b=>b.status==='want'),done=S.books.filter(b=>b.status==='done').sort((a,b)=>(a.fin||'')<(b.fin||'')?1:-1),dnf=S.books.filter(b=>b.status==='dnf'),n=finished(y).length;
+  head('Books',n?`${n} finished in ${y}`:'What you’re reading');
+  const line=(b,sub)=>`<button class="pick" data-act="book" data-v="${esc(b.k)}">${esc(b.title)}<small>${[esc(b.author),sub].filter(Boolean).join(', ')}</small></button>`;
+  const marked=(x?.read||[]).filter(b=>!bookOf(b.t)).slice(0,8),wants=(x?.want||[]).filter(b=>!bookOf(b.t));
+  return `<h2>Reading now</h2>${now.map(b=>`<section class="card"><div class="row between"><div class="grow"><h3 style="overflow-wrap:anywhere">${esc(b.title)}</h3>${b.author?`<p class="muted">${esc(b.author)}</p>`:''}</div><button class="btn text" data-act="book" data-v="${esc(b.k)}">Edit</button></div>
+    <div class="row"><input type="range" min="0" max="100" value="${num(b.pct)}" data-chg="pct" data-v="${esc(b.k)}" aria-label="Progress in ${esc(b.title)}"><b style="min-width:48px;text-align:right">${num(b.pct)}%</b></div><button class="btn main" style="width:100%;margin-top:6px" data-act="bookDone" data-v="${esc(b.k)}">I finished it</button></section>`).join('')||'<section class="card"><p class="muted">Nothing on the go. Add a book, or start one from your want-to-read list.</p></section>'}
+  <button class="btn" style="width:100%" data-act="book" data-v="">Add a book</button>
+  ${done.length?`<h2>Finished</h2><section class="card">${done.slice(0,40).map(b=>line(b,(b.fin?fmt(b.fin,{month:'short',day:'numeric',...(b.fin.startsWith(y)?{}:{year:'numeric'})}):'')+(num(b.rating)?' <span aria-label="'+num(b.rating)+' of 5 stars">'+starsOf(num(b.rating))+'</span>':''))).join('')}</section>`:''}
+  ${marked.length?`<h2>Marked as read in Reading Radar</h2><p class="muted" style="margin:-4px 0 10px">If you just finished one, tap it and it counts towards ${y} and your goals.</p><section class="card">${marked.map(b=>`<button class="pick row between" style="display:flex" data-act="bookNew" data-v="${esc(b.t)}" data-a="${esc(b.a)}" data-s="done"><span class="grow">${esc(b.t)}<small>${esc(b.a)}${b.d?', marked '+fmt(b.d):''}</small></span><span style="color:var(--accent);font-weight:600">Just finished</span></button>`).join('')}</section>`:''}
+  ${want.length||wants.length?`<h2>Want to read${want.length+wants.length>12?`, ${want.length+wants.length}`:''}</h2><section class="card">${want.map(b=>line(b,'')).join('')}${wants.slice(0,Math.max(0,12-want.length)).map(b=>`<button class="pick row between" style="display:flex" data-act="bookNew" data-v="${esc(b.t)}" data-a="${esc(b.a)}" data-s="reading"><span class="grow">${esc(b.t)}<small>${esc(b.a)}</small></span><span style="color:var(--accent);font-weight:600">Start</span></button>`).join('')}</section>`:''}
+  ${dnf.length?`<h2>Didn’t finish</h2><section class="card">${dnf.map(b=>line(b,'')).join('')}</section>`:''}
+  ${x?`<p class="muted" style="margin-top:16px">${n0(x.total)} books read in all${/^https:\/\/claude\.ai\//.test(x.url||'')?`, in <a href="${esc(x.url)}">Reading Radar</a>`:', in Reading Radar'}. Last checked ${fmt(x.at.slice(0,10))}.</p>`:conn?'':'<p class="muted" style="margin-top:16px">Connect your Google Sheet in Settings and the books from Reading Radar show up here too.</p>'}`;
+}
+function readTile(){
+  const now=S.books.filter(b=>b.status==='reading'),b=now[0];
+  return `<button class="tile" style="grid-column:1/-1;min-height:0;text-align:left" data-act="tab" data-v="books"><span class="muted">Reading${now.length>1?`, and ${now.length-1} more`:''}</span><b class="sm">${b?esc(b.title):'Pick your next book'}</b>${b?`<span class="muted">${b.author?esc(b.author)+', ':''}${num(b.pct)}%</span><div class="bar"><i style="width:${num(b.pct)}%"></i></div>`:''}</button>`;
 }
 
 /* ───────── dialogs ───────── */
@@ -837,7 +871,7 @@ function drawPicks(){
   $('#rlist').innerHTML=L.length?L.slice(0,60).map(r=>`<button class="pick" data-act="choose" data-v="${esc(r.id)}">${esc(r.title)}<small>${esc(r.category)}${r.serves?`, ${/^\d/.test(r.serves)?'serves ':''}${esc(r.serves)}`:''}</small></button>`).join('')+(L.length>60?`<p class="muted" style="padding:12px 0">${L.length-60} more. Search to narrow it down.</p>`:''):'<p class="muted">No recipes match. Try one word, like “salmon”.</p>';
 }
 function openBook(k){const b=S.books.find(x=>x.k===k)||{status:'reading'};
-  open(dHead(k?'Edit book':'Add a book')+`<form data-form="book" data-v="${esc(k||'')}"><label class="f"><span>Title</span><input type="text" name="title" value="${esc(b.title)}" required></label><label class="f"><span>Author</span><input type="text" name="author" value="${esc(b.author)}"></label><label class="f"><span>Status</span><select name="status">${Object.entries(ST).map(([v,l])=>`<option value="${v}" ${b.status===v?'selected':''}>${l}</option>`).join('')}</select></label><label class="f"><span>Rating, once finished</span><select name="rating"><option value="">No rating</option>${[5,4,3,2,1].map(n=>`<option ${num(b.rating)===n?'selected':''}>${n}</option>`).join('')}</select></label><button class="btn main" style="width:100%">Save book</button></form>${k?`<button class="btn text" style="margin-top:10px;color:var(--warm)" data-act="unbook" data-v="${esc(k)}">Remove book</button>`:''}`);}
+  open(dHead(k?'Edit book':'Add a book')+`<form data-form="book" data-v="${esc(k||'')}"><label class="f"><span>Title</span><input type="text" name="title" value="${esc(b.title)}" required></label><label class="f"><span>Author</span><input type="text" name="author" value="${esc(b.author)}"></label><label class="f"><span>Status</span><select name="status">${Object.entries(ST).map(([v,l])=>`<option value="${v}" ${b.status===v?'selected':''}>${l}</option>`).join('')}</select></label><label class="f"><span>Rating, once finished</span><select name="rating"><option value="">No rating</option>${[5,4,3,2,1].map(n=>`<option ${num(b.rating)===n?'selected':''}>${n}</option>`).join('')}</select></label><label class="f"><span>Date finished, once it is</span><input type="date" name="fin" value="${b.fin||''}" max="${today()}" style="width:100%;min-height:46px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:16px;color-scheme:var(--cs)"></label><button class="btn main" style="width:100%">Save book</button></form>${k?`<button class="btn text" style="margin-top:10px;color:var(--warm)" data-act="unbook" data-v="${esc(k)}">Remove book</button>`:''}`);}
 const GRP={am:'Morning',pm:'Night',any:'Any time'};
 function openSettings(){
   const fc=fhConn();
@@ -897,7 +931,9 @@ const ACT={
   gdone(v){const w=weekOf(ckWeek);w.done=w.done===v?null:v;},
   async share(){const t=listText();if(!t){toast('Everything is ticked off');return 1;}
     if(navigator.share){try{await navigator.share({text:t});}catch{}}else{try{await navigator.clipboard.writeText(t);toast('List copied');}catch{toast('Couldn’t copy the list');}}return 1;},
-  book(v){openBook(v);return 1;},unbook(v){if(!confirm('Remove this book?'))return 1;S.books=S.books.filter(b=>b.k!==v);dlg.close();},
+  book(v){openBook(v);return 1;},
+  bookDone(v){const b=S.books.find(b=>b.k===v);b.status='done';b.pct=100;b.fin=today();settle();save();render();openBook(v);if(!$('#toast').classList.contains('on'))toast('Finished. Want to rate it?');return 1;},
+  bookNew(v,b){const k=bKey(v);S.books.unshift({k,title:v,author:b.dataset.a,status:b.dataset.s,pct:b.dataset.s==='done'?100:0,...(b.dataset.s==='done'?{fin:today()}:{})});settle();toast(b.dataset.s==='done'?'Added to '+today().slice(0,4):'Started');},unbook(v){if(!confirm('Remove this book?'))return 1;if(v.startsWith('r-'))S.books.find(b=>b.k===v).status='gone';else S.books=S.books.filter(b=>b.k!==v);dlg.close();},
   wset(){openWrite();return 1;},settings(){openSettings();return 1;},close(){dlg.close();return 1;},
   unhabit(v){S.habits=S.habits.filter(h=>h.id!==v);save();openSettings();},
   hide(v){if(S.hide[v])delete S.hide[v];else S.hide[v]=1;save();openSettings();},
@@ -935,8 +971,8 @@ document.addEventListener('submit',e=>{
   if(k==='words'){const n=Math.round(num(x));S.write.log[today()]=num(S.write.log[today()])+n;toast(n>0?`${n0(n)} words added`:'Word count updated');}
   if(k==='habit'){S.habits.push({id:uid(),name:x,g:'any'});save();openSettings();}
   if(k==='wset'){S.write.name=D.name.trim();S.write.target=num(D.target);S.write.start=num(D.start);dlg.close();}
-  if(k==='book'){let b=S.books.find(b=>b.k===f.dataset.v);if(!b){b={k:uid(),pct:0};S.books.unshift(b);}
-    if(D.status==='done'&&b.status!=='done')b.fin=today();Object.assign(b,{title:D.title.trim(),author:D.author.trim(),status:D.status,rating:num(D.rating)});dlg.close();}
+  if(k==='book'){let b=S.books.find(b=>b.k===f.dataset.v)||S.books.find(b=>!f.dataset.v&&bKey(b.title)===bKey(D.title));if(!b){b={k:uid(),pct:0};S.books.unshift(b);}
+    if(D.status==='done')b.fin=D.fin||(b.status==='done'?b.fin:today());else delete b.fin;Object.assign(b,{title:D.title.trim(),author:D.author.trim(),status:D.status,rating:num(D.rating)});dlg.close();}
   settle();save();render();
 });
 document.addEventListener('change',e=>{
