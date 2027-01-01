@@ -87,6 +87,14 @@ label.f>span{display:block;font-size:.88rem;color:var(--text2);margin-bottom:5px
 .chip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on)}
 .apps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .apps a{min-height:48px;display:grid;place-items:center;text-align:center;border-radius:10px;background:var(--surface2);color:var(--text);text-decoration:none;font-weight:500;font-size:.92rem;padding:6px}
+/* goals */
+.goal .of{font-size:1.3rem;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}.goal .of span{font-size:.88rem;font-weight:400;color:var(--text2)}
+.goal .icon{margin:-6px -10px -6px -6px}.goal h3{overflow-wrap:anywhere;line-height:1.3}
+.pips{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:12px}.pips span{height:34px;border-radius:10px;display:grid;place-items:center;font-size:.82rem;font-weight:600;color:var(--text2);background:var(--surface2)}
+.pips .later{background:none;box-shadow:inset 0 0 0 1px var(--border)}.pips .now{box-shadow:inset 0 0 0 2px var(--gold)}.pips .on{background:var(--accent);color:var(--on)}
+.nud{margin-top:12px;padding:12px;border-radius:10px;background:var(--surface2)}.nud p{margin-bottom:10px}
+.gt{display:block;padding:8px 0 2px}.gt b{font-weight:600;overflow-wrap:anywhere}.gt .row .muted{white-space:nowrap}.gt .bar{margin-top:6px}
+.pick:first-child{border-top:0}
 /* meals */
 .day{display:grid;grid-template-columns:46px 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--border)}
 .day:first-child{border-top:0;padding-top:0}
@@ -137,7 +145,7 @@ input[type=url]{width:100%}
 /* sheet + nav */
 nav{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--border);padding-bottom:env(safe-area-inset-bottom);z-index:5}
 nav div{max-width:640px;margin:0 auto;display:flex}
-nav button{flex:1;min-height:58px;color:var(--text2);font-size:.8rem;font-weight:500;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+nav button{flex:1;min-width:0;min-height:58px;color:var(--text2);font-size:.8rem;font-weight:500;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 nav button[aria-current=page]{color:var(--accent)}
 dialog{color:var(--text);background:var(--bg);border:0;width:100%;max-width:640px;max-height:none;height:100%;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));overflow-y:auto}
@@ -187,7 +195,7 @@ const KEY='hub_v1';
 const STARTERS=[['teethAm','Brush teeth','am'],['vit','Vitamins','am'],['skin','Skincare','am'],['spf','Sunscreen','am'],['teethPm','Brush teeth','pm'],['floss','Floss','pm'],['tidy','Ten-minute tidy','any'],['noalc','Alcohol-free','any'],['nospend','No-spend day','any']].map(([id,name,g])=>({id,name,g}));
 const LAST=[['brush','New toothbrush',90],['sheets','Bedsheets changed',14],['dentist','Dentist',0],['eye','Eye exam',0],['doctor','Doctor visit',0]].map(([id,name,every],o)=>({id,name,every,log:[],o}));
 const fresh=()=>({v:1,days:{},habits:[{id:'move',name:'Move'},{id:'water',name:'Water'},{id:'read',name:'Read'},{id:'write',name:'Write'}],
-  weeks:{},plan:{},spend:[],budget:0,books:[],write:{name:'',target:0,start:0,log:{}},hide:{},quotes:[],last:[],health:{},links:[],own:false});
+  weeks:{},plan:{},spend:[],budget:0,books:[],write:{name:'',target:0,start:0,log:{}},hide:{},quotes:[],last:[],goals:[],health:{},links:[],own:false});
 const copy=o=>JSON.parse(JSON.stringify(o));
 // Bring a version 1 hub up to date without losing anything in it
 function upgrade(x){
@@ -210,7 +218,7 @@ function flat(x){
   Object.entries(x.plan).forEach(([d,v])=>put('p/'+d,v,!v.meals.length&&!v.extra.length));
   Object.entries(x.health).forEach(([d,v])=>put('h/'+d,v));
   Object.entries(x.write.log).forEach(([d,v])=>put('n/'+d,v));
-  x.quotes.forEach(v=>put('q/'+v.k,v));x.books.forEach(v=>put('b/'+v.k,v));x.spend.forEach(v=>put('s/'+v.k,v));x.last.forEach(v=>put('l/'+v.id,v));
+  x.quotes.forEach(v=>put('q/'+v.k,v));x.books.forEach(v=>put('b/'+v.k,v));x.spend.forEach(v=>put('s/'+v.k,v));x.last.forEach(v=>put('l/'+v.id,v));x.goals.forEach(v=>put('g/'+v.id,v));
   put('c/habits',x.habits);put('c/write',{name:x.write.name,target:x.write.target,start:x.write.start});
   put('c/set',{budget:x.budget,hide:x.hide,links:x.links,own:x.own});
   return u;
@@ -218,9 +226,9 @@ function flat(x){
 function apply(k,v){                       // put one unit from the backup into S (null = it was deleted)
   const i=k.indexOf('/'),t=k.slice(0,i),id=k.slice(i+1),obj={d:S.days,w:S.weeks,p:S.plan,h:S.health,n:S.write.log}[t];
   if(obj){if(v==null)delete obj[id];else obj[id]=v;return;}
-  const list={q:'quotes',b:'books',s:'spend',l:'last'}[t];
-  if(list){const key=t==='l'?'id':'k';S[list]=S[list].filter(x=>x[key]!==id);if(v)S[list].push(v);
-    S[list].sort(t==='l'?(a,b)=>num(a.o)-num(b.o):t==='b'?(a,b)=>a.k<b.k?1:-1:(a,b)=>a.k<b.k?-1:1);return;}
+  const list={q:'quotes',b:'books',s:'spend',l:'last',g:'goals'}[t];
+  if(list){const key=t==='l'||t==='g'?'id':'k';S[list]=S[list].filter(x=>x[key]!==id);if(v)S[list].push(v);
+    S[list].sort(t==='l'||t==='g'?(a,b)=>num(a.o)-num(b.o):t==='b'?(a,b)=>a.k<b.k?1:-1:(a,b)=>a.k<b.k?-1:1);return;}
   if(k==='c/habits'&&Array.isArray(v))S.habits=v;
   if(k==='c/write'&&v)Object.assign(S.write,v);
   if(k==='c/set'&&v)Object.assign(S,v);
@@ -518,9 +526,9 @@ function dress(){wearLook();const k=document.documentElement.dataset.theme;if(k=
 const looksHtml=()=>{const now=lsRaw('hub_look')||'glass';return`<div class="looks">${LOOKS.map(([k,n])=>`<button class="look" data-theme="${k}" data-act="look" data-v="${k}" ${press(now===k)}><span class="pv">${scene(k)}</span><span class="nm"><i style="background:var(--accent)"></i>${n}</span></button>`).join('')}</div><button class="chip" style="margin-top:12px" data-act="look" data-v="daily" ${press(now==='daily')}>A different look every day</button>`;};
 
 /* ───────── screens ───────── */
-const TABS=[['today','Today','M4 11l8-7 8 7v9h-5v-6H9v6H4z'],['meals','Meals','M7 3v8M4 3v5a3 3 0 006 0V3M7 11v10M17 3c-2 1-3 4-3 7 0 2 1 3 3 3zM17 13v8'],['trends','Trends','M4 20V11M10 20V5M16 20v-7M21 20H3'],['check','Week','M5 4h14v17H5zM9 2v4M15 2v4M8 13l3 3 5-6'],['words','Writing','M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14']];
+const TABS=[['today','Today','M4 11l8-7 8 7v9h-5v-6H9v6H4z'],['goals','Goals','M6 21V4M6 5h12l-3 4 3 4H6'],['meals','Meals','M7 3v8M4 3v5a3 3 0 006 0V3M7 11v10M17 3c-2 1-3 4-3 7 0 2 1 3 3 3zM17 13v8'],['trends','Trends','M4 20V11M10 20V5M16 20v-7M21 20H3'],['check','Week','M5 4h14v17H5zM9 2v4M15 2v4M8 13l3 3 5-6'],['words','Writing','M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14']];
 function render(){
-  const f={today:vToday,meals:vMeals,trends:vTrends,check:vCheck,words:vWords}[tab];
+  const f={today:vToday,goals:vGoals,meals:vMeals,trends:vTrends,check:vCheck,words:vWords}[tab];
   $('#nav').innerHTML=TABS.map(([k,l,d])=>`<button data-act="tab" data-v="${k}" ${k===tab?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${l}</button>`).join('');
   $('#main').innerHTML=f();
 }
@@ -558,7 +566,7 @@ function vToday(){
      :`<p class="big">Nothing planned yet</p><button class="btn main" data-act="pick" data-v="${dow(t)}" data-week="${mon}">Choose dinner</button>`}</section>
   ${ev.length?`<section class="card"><h3 style="margin-bottom:4px">Today’s calendar</h3>${ev.map(e=>`<div class="ln"><span class="grow">${esc(e.title)}</span><span class="muted">${timeOf(e)}</span></div>`).join('')}</section>`:''}
   <div class="tiles">${tiles()}</div>
-  <button class="card row between" style="width:100%;text-align:left" data-act="tab" data-v="check"><span class="grow"><span class="muted">This week’s goal</span><br><b style="font-weight:600">${goal?esc(goal):'Set one goal for the week'}</b></span><span class="muted" aria-hidden="true">›</span></button>
+  ${goalsToday()}<button class="card row between" style="width:100%;text-align:left" data-act="tab" data-v="check"><span class="grow"><span class="muted">This week’s goal</span><br><b style="font-weight:600">${goal?esc(goal):'Set one goal for the week'}</b></span><span class="muted" aria-hidden="true">›</span></button>
   <h2>Your apps</h2><div class="apps">${[...APPS,...S.links.map(l=>[l.name,l.url])].map(([n,u])=>`<a href="${esc(u)}">${esc(n)}</a>`).join('')}</div>`;
 }
 function tile(k,label,url,big,small,pct){return S.hide[k]?'':`<a class="tile" href="${url}"><span class="muted">${label}</span><b class="${big.length>9?'sm':''}">${esc(big)}</b><span class="muted">${esc(small)}</span>${pct!=null?`<div class="bar"><i style="width:${Math.max(0,Math.min(100,pct))}%"></i></div>`:''}</a>`;}
@@ -621,6 +629,142 @@ function vCheck(){
   <h2>How the week looked</h2><section class="card">${rows.length?rows.map(([l,k,f])=>`<div class="stat"><span>${l}</span><b>${a[k]!=null?f(a[k]):'–'}</b><span class="muted">${b[k]!=null?'was '+f(b[k]):''}</span></div>`).join(''):'<p class="muted">Check things off on the Today screen and your averages show up here, next to the week before.</p>'}</section>
   <h2>Reflect</h2><section class="card"><label class="f"><span>What went well?</span><textarea data-chg="well">${esc(w.well)}</textarea></label><label class="f" style="margin:0"><span>What would you change next week?</span><textarea data-chg="change">${esc(w.change)}</textarea></label></section>`;
 }
+
+/* ───────── goals ─────────
+   Weekly goals (k: hab sleep bed steps cof cofAt words) are worked out from the daily log, so nothing is ticked twice.
+   Goals with a finish (k: books draft count list) end by themselves and move to Accomplished. */
+const WEEKLY={hab:1,sleep:1,bed:1,steps:1,cof:1,cofAt:1,words:1};
+const clock=t=>bedStr(bedMin(t)).replace(':00','');
+const many=(n,w)=>n>=7?(w==='night'?'every night':'every day'):`${n} ${w}${n===1?'':'s'} a week`;
+const habName=g=>(S.habits.find(h=>h.id===g.h)||{name:g.name||'Habit'}).name+({am:', morning',pm:', night'}[S.habits.find(h=>h.id===g.h)?.g]&&S.habits.filter(h=>h.name===g.name).length>1?{am:', morning',pm:', night'}[S.habits.find(h=>h.id===g.h).g]:'');
+const gName=g=>({hab:habName,sleep:g=>`Sleep ${g.at} hours or more`,bed:g=>`In bed by ${clock(g.at)}`,steps:g=>`${n0(g.at)} steps`,cof:g=>`${g.at} coffee${g.at===1?'':'s'} or fewer`,cofAt:g=>`Last coffee before ${clock(g.at)}`,
+  words:g=>`Write ${n0(g.n)} words`,books:g=>`Finish ${g.n} book${g.n===1?'':'s'}`,draft:g=>`Reach ${n0(g.n)} words${S.write.name?' of '+S.write.name:''}`})[g.k]?.(g)||g.name;
+const gOften=g=>g.k==='words'?'every week':many(g.n,g.k==='sleep'||g.k==='bed'?'night':'day');
+const logged=d=>{const x=S.days[d];return!!x&&(Object.keys(x).length>1||Object.keys(x.habits||{}).length>0);};
+function hit(g,d){
+  if(g.k==='hab')return val.did(d,g.h);
+  if(g.k==='sleep')return val.sleep(d)!=null&&val.sleep(d)>=g.at;
+  if(g.k==='bed')return val.bed(d)!=null&&val.bed(d)<=bedMin(g.at);
+  if(g.k==='steps')return num(val.steps(d))>=g.at;
+  if(g.k==='cof')return logged(d)&&num(val.cof(d))<=g.at;
+  if(g.k==='cofAt')return logged(d)&&(!num(val.cof(d))||!!val.cofAt(d)&&val.cofAt(d)<g.at);
+  return false;
+}
+const daysOf=m=>Array.from({length:7},(_,i)=>add(m,i));
+const gCount=(g,m)=>g.k==='words'?daysOf(m).reduce((s,d)=>s+Math.max(0,num(S.write.log[d])),0):daysOf(m).filter(d=>d<=today()&&hit(g,d)).length;
+const nAt=(g,m)=>(g.lv||[]).filter(x=>x[0]<=m).pop()?.[1]??g.n;   // the target that applied that week
+function pastWeeks(g){const out=[];for(let m=add(monday(today()),-7);m>=g.start&&out.length<26;m=add(m,-7))out.push(gCount(g,m)>=nAt(g,m));return out;}   // newest first, whole weeks only
+const draftNow=()=>num(S.write.start)+Object.values(S.write.log).reduce((a,b)=>a+num(b),0);
+function gDone(g){       // how far along a goal with a finish is: [now, target, where it began]
+  if(g.k==='books')return[S.books.filter(b=>b.status==='done'&&b.fin>=g.start).length,g.n,0];
+  if(g.k==='draft')return[draftNow(),g.n,num(g.from)];
+  if(g.k==='count')return[num(g.c),g.n,0];
+  return[(g.steps||[]).filter(s=>s.d).length,(g.steps||[]).length||1,0];
+}
+function settle(){       // move anything that has just been finished to Accomplished
+  S.goals.forEach(g=>{if(g.done||WEEKLY[g.k])return;const[a,b]=gDone(g);if(a>=b){g.done=today();toast('Goal reached: '+gName(g));}});
+}
+const weeksTo=d=>Math.ceil((at(d)-at(today()))/6048e5);
+function gBy(g){if(!g.by)return'';const w=weeksTo(g.by),d=Math.round((at(g.by)-at(today()))/864e5);return d<0?`The date you picked was ${fmt(g.by)}. Move it if you need to.`:d===0?'Due today':`By ${fmt(g.by)}, ${d<14?d+(d===1?' day':' days'):w+' weeks'} to go`;}
+function nudge(g){
+  if(g.ask&&g.ask>add(monday(today()),-21))return null;
+  const p=pastWeeks(g),up=g.k==='words'?Math.ceil(g.n*1.2/50)*50:g.n+1,dn=g.k==='words'?Math.max(50,Math.floor(g.n*.75/50)*50):g.n-1;
+  const say=n=>g.k==='words'?n0(n)+' words':many(n,g.k==='sleep'||g.k==='bed'?'night':'day');
+  if(p.length>=3&&p.slice(0,3).every(Boolean)&&(g.k==='words'||g.n<7))return{n:up,t:`You’ve met this three weeks in a row. Ready for ${say(up)}?`,b:'Step it up'};
+  if(p.length>=3&&!p.slice(0,3).some(Boolean)&&dn>=1&&dn<g.n)return{n:dn,t:`This one has been hard to fit in. Would ${say(dn)} suit you better for now?`,b:'Make it easier'};
+  return null;
+}
+function goalCard(g){
+  const edit=`<button class="icon" data-act="goalEdit" data-v="${esc(g.id)}" aria-label="Change ${esc(gName(g))}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg></button>`;
+  if(WEEKLY[g.k]){
+    const m=monday(today()),c=gCount(g,m),p=pastWeeks(g),n=p.filter(Boolean).length,left=g.n-c,q=nudge(g),t=today(),open_=7-dow(t)-(hit(g,t)?1:0),unit=g.k==='words'?' words':'';
+    const msg=left<=0?'Done for this week':g.k==='words'?`${n0(left)} words to go`:left>open_?(p.length||g.start<=m?`${c} so far. A fresh week starts Monday.`:`${c} so far. Your first full week starts Monday.`):`${left} more to go`;
+    return `<section class="card goal"><div class="row between"><div class="grow"><h3>${esc(gName(g))}</h3><p class="muted">${gOften(g)}</p></div><b class="of">${n0(c)}<span> of ${n0(g.n)}</span></b>${edit}</div>
+    ${g.k==='words'?`<div class="bar"><i style="width:${Math.min(100,c/g.n*100)}%"></i></div>`:`<div class="pips" role="img" aria-label="${c} of ${g.n}${unit} this week">${daysOf(m).map((d,i)=>`<span class="${hit(g,d)?'on':''}${d===t?' now':''}${d>t?' later':''}">${'MTWTFSS'[i]}</span>`).join('')}</div>`}
+    <p class="muted" style="margin-top:10px">${msg}${p.length?`${msg.endsWith('.')?'':'.'} Met ${n} of ${p.length} full week${p.length===1?'':'s'}.`:''}</p>
+    ${q?`<div class="nud"><p>${q.t}</p><div class="row"><button class="btn main" data-act="goalN" data-v="${esc(g.id)}" data-n="${q.n}">${q.b}</button><button class="btn text" data-act="goalKeep" data-v="${esc(g.id)}">Keep it as is</button></div></div>`:''}</section>`;
+  }
+  const[a,b,f]=gDone(g),pct=Math.max(0,Math.min(100,(a-f)/Math.max(1,b-f)*100)),by=gBy(g),L=g.steps||[];
+  const pace=g.k==='draft'&&g.by&&weeksTo(g.by)>0?`About ${n0(Math.ceil((b-a)/weeksTo(g.by)/10)*10)} words a week gets you there.`:'';
+  return `<section class="card goal"><div class="row between"><div class="grow"><h3>${esc(gName(g))}</h3>${by?`<p class="muted">${by}</p>`:''}</div>${g.k==='list'&&!L.length?'':`<b class="of">${n0(a)}<span> of ${n0(b)}</span></b>`}${edit}</div>
+   ${g.k==='list'&&!L.length?'':`<div class="bar"><i style="width:${pct}%"></i></div>`}${pace?`<p class="muted" style="margin-top:8px">${pace}</p>`:''}
+   ${L.map((x,i)=>`<div class="g ${x.d?'done':''}"><label><input type="checkbox" data-chg="gstep" data-v="${esc(g.id)}" data-i="${i}" ${x.d?'checked':''}><span class="nm">${esc(x.t)}</span></label></div>`).join('')}
+   ${g.k==='count'?`<div class="row" style="margin-top:12px"><button class="btn main" data-act="goalUp" data-v="${esc(g.id)}" data-n="1">Add one</button>${a?`<button class="btn text" data-act="goalUp" data-v="${esc(g.id)}" data-n="-1">Undo one</button>`:''}</div>`:''}${g.k==='list'&&!L.length?`<button class="btn main" style="margin-top:12px" data-act="goalDone" data-v="${esc(g.id)}">Finished</button>`:''}</section>`;
+}
+function vGoals(){
+  head('Goals','A few small things at a time');
+  const A=S.goals.filter(g=>!g.done),W=A.filter(g=>WEEKLY[g.k]),F=A.filter(g=>!WEEKLY[g.k]),D=S.goals.filter(g=>g.done).sort((a,b)=>a.done<b.done?1:-1);
+  return (A.length?`<button class="btn main" style="width:100%;margin-bottom:${W.length?4:16}px" data-act="goalNew">Add a goal</button>${A.length>4?'<p class="muted" style="margin:10px 0 0">You have '+A.length+' going. Two or three at a time is easiest to keep up, and it’s fine to let one go.</p>':''}`
+    :`<section class="card dinner"><p class="big">Pick something small</p><p style="margin-bottom:14px">The ideas are sized from what you already log, one step up from where you are. They tick themselves off as you use Today.</p><button class="btn main" data-act="goalNew">See ideas</button></section>`)
+  +(W.length?`<h2>This week</h2>${W.map(goalCard).join('')}`:'')+(F.length?`<h2>Working towards</h2>${F.map(goalCard).join('')}`:'')
+  +(D.length?`<h2>Accomplished</h2><section class="card">${D.map(g=>`<button class="pick" data-act="goalEdit" data-v="${esc(g.id)}">${esc(gName(g))}<small>${WEEKLY[g.k]?gOften(g)+', finished ':''}${fmt(g.done,{month:'long',day:'numeric',year:'numeric'})}${g.met?`, met ${g.met[0]} of ${g.met[1]} weeks`:''}</small></button>`).join('')}</section>`:'');
+}
+function goalsToday(){
+  const A=S.goals.filter(g=>!g.done);
+  const line=g=>{if(WEEKLY[g.k]){const c=gCount(g,monday(today()));return[`${n0(c)} of ${n0(g.n)}`,c/g.n,''];}const[a,b,f]=gDone(g),nx=(g.steps||[]).find(s=>!s.d);return[g.k==='list'&&!g.steps?.length?'':`${n0(a)} of ${n0(b)}`,(a-f)/Math.max(1,b-f),nx?'Next: '+nx.t:''];};
+  return `<button class="card" style="width:100%;text-align:left;display:block" data-act="tab" data-v="goals"><span class="row between"><span class="muted">Goals</span><span class="muted" aria-hidden="true">›</span></span>${A.length?A.map(g=>{const[t,p,x]=line(g);return`<span class="gt"><span class="row between"><b class="grow">${esc(gName(g))}</b><span class="muted">${p>=1?'Done':t}</span></span>${x?`<span class="muted">${esc(x)}</span>`:''}<span class="bar" style="display:block"><i style="width:${Math.max(0,Math.min(100,p*100))}%"></i></span></span>`;}).join(''):'<b style="font-weight:600">Pick a small goal, sized from your own log</b>'}</button>`;
+}
+
+/* Ideas: one step up from the last four weeks, never a leap */
+const clampN=(v,a,b)=>Math.max(a,Math.min(b,v));
+const hm=v=>{v=(Math.round(v)+720)%1440;return String(Math.floor(v/60)).padStart(2,'0')+':'+String(v%60).padStart(2,'0');};
+function ideas(){
+  const t=today(),ds=Array.from({length:28},(_,i)=>add(t,-1-i)).filter(d=>logged(d)||S.health[d]),on=S.goals.filter(g=>!g.done),out=[];
+  const first=ds.length?ds[ds.length-1]:t,wk=Math.max(1,Math.min(28,Math.round((at(t)-at(first))/864e5))/7),known=ds.length>=7,per=f=>ds.filter(f).length/wk;
+  const r1=v=>Math.round(v),now=(v,w)=>r1(v)===0?'Hardly ever now':r1(v)>=7?'Most days now':`About ${r1(v)} ${w}${r1(v)===1?'':'s'} a week now`;
+  const put=(g,why,rank)=>{if(!on.some(x=>x.k===g.k&&x.h===g.h))out.push({g,why,rank});};
+  const H=S.habits.map(h=>({h,c:per(d=>val.did(d,h.id))}));
+  if(known)H.filter(x=>x.c>=.5&&x.c<5.5).sort((a,b)=>b.c-a.c).slice(0,4).forEach(x=>put({k:'hab',h:x.h.id,name:x.h.name,n:clampN(r1(x.c)+1,2,7)},now(x.c,'day'),1));
+  ['move','floss','read','tidy','nospend'].forEach(id=>{const x=H.find(x=>x.h.id===id);if(x&&(!known||x.c<.5))put({k:'hab',h:id,name:x.h.name,n:known?2:3},known?'Hardly ever now':'A gentle start',known?3:2);});
+  const S_=ds.filter(d=>val.sleep(d)!=null),B=ds.filter(d=>val.bed(d)!=null),T=ds.filter(d=>val.steps(d)!=null),C=ds.filter(d=>num(val.cof(d))>0);
+  if(S_.length>=7){const m=avg(S_.map(val.sleep)),a=m>=6?7:Math.floor(m*2)/2+.5,c=per(d=>num(val.sleep(d))>=a);if(c<5.5)put({k:'sleep',at:a,n:clampN(r1(c)+1,2,6)},`You average ${m.toFixed(1)} hours now`,1);}
+  else put({k:'sleep',at:7,n:3},'A gentle start',2);
+  if(B.length>=7){const m=avg(B.map(val.bed));if(m>630){const a=Math.floor((m-10)/15)*15;put({k:'bed',at:hm(a),n:clampN(r1(per(d=>val.bed(d)!=null&&val.bed(d)<=a))+1,2,5)},`Around ${bedStr(m)} on average now`,1);}}
+  if(T.length>=7){const m=avg(T.map(val.steps)),a=Math.min(10000,Math.ceil(m*1.1/500)*500),c=per(d=>num(val.steps(d))>=a);if(c<5.5)put({k:'steps',at:a,n:clampN(r1(c)+1,2,6)},`You average ${n0(m)} a day now`,1);}
+  if(C.length>=7){const late=C.filter(d=>val.cofAt(d)&&val.cofAt(d)>='14:00').length/wk,m=avg(C.map(val.cof));
+    if(late>=1)put({k:'cofAt',at:'14:00',n:clampN(r1(7-late)+1,3,7)},`After 2 pm about ${r1(late)} day${r1(late)===1?'':'s'} a week now`,2);
+    if(m>=3)put({k:'cof',at:Math.round(m)-1,n:4},`You average ${m.toFixed(1)} a day now`,2);}
+  const wds=Array.from({length:28},(_,i)=>num(S.write.log[add(t,-1-i)])).reduce((a,b)=>a+Math.max(0,b),0)/4;
+  put({k:'words',n:wds>=50?Math.ceil(wds*1.15/50)*50:500},wds>=50?`About ${n0(wds)} a week lately`:'One short session, or a few tiny ones',wds>=50?1:2);
+  const fin=S.books.filter(b=>b.status==='done'&&b.fin>=add(t,-90)).length,q=at(t);q.setMonth(Math.floor(q.getMonth()/3)*3+3,0);let qe=ymd(q);if(weeksTo(qe)<6){const z=at(add(qe,1));z.setMonth(z.getMonth()+3,0);qe=ymd(z);}
+  const bn=Math.max(2,Math.round(fin/90*((at(qe)-at(t))/864e5))+1);put({k:'books',n:bn,by:qe},`By ${fmt(qe,{month:'long',day:'numeric'})}. ${fin?`You finished ${fin} in the last three months`:'Counts when you mark a book finished'}`,2);
+  const dn=draftNow();if(dn>0||S.write.target){const ms=Math.min(S.write.target>dn?S.write.target:1e9,(Math.floor(dn/5000)+1)*5000),p=Math.max(wds,400),w=Math.max(2,Math.ceil((ms-dn)/p*1.1));if(w<=52)put({k:'draft',n:ms,from:dn,by:add(t,w*7)},`By ${fmt(add(t,w*7),{month:'long',day:'numeric'})}, at ${wds>=400?'the pace you’re writing now':'400 words a week'}`,2);}
+  return{known,list:out.sort((a,b)=>a.rank-b.rank).slice(0,9)};
+}
+const PROJECTS=[
+  ['Clear out one closet',3,['Pull everything out','Sort into keep, donate and toss','Drop off the donations']],
+  ['Book overdue appointments',2,['Dentist','Eye exam','Doctor']],
+  ['Make a photo book of the year',8,['Pick about 60 favourites','Put them in order','Lay out the pages','Order it']],
+  ['Tame the paper pile',2,['Gather it all in one spot','Recycle what you can','File or scan the rest']],
+  ['Try new recipes',8,null,4],['Family days out',12,null,4],['Date nights or nights with friends',12,null,4],
+  ['Finish a puzzle',6,['Edges done','Half done','Last piece']],
+  ['Fix the small things at home',4,['Walk around and list them','Get what’s needed','Spend one hour on them']]];
+let draftGoal=null,ideaList=[];
+function openIdeas(){
+  const I=ideas();ideaList=I.list;const has=new Set(S.goals.filter(g=>!g.done).map(g=>g.name));
+  open(dHead('Add a goal')+`<h2>${I.known?'One step up from now':'Good first goals'}</h2><section class="card">${ideaList.map((x,i)=>`<button class="pick" data-act="goalIdea" data-v="${i}">${esc(gName(x.g))}${WEEKLY[x.g.k]?', '+gOften(x.g):''}<small>${esc(x.why)}</small></button>`).join('')}</section>${I.known?'':'<p class="muted">After a week of logging, these are sized from your own days.</p>'}
+  <h2>Something to finish</h2><section class="card">${PROJECTS.map(([n,w,st,c],i)=>has.has(n)?'':`<button class="pick" data-act="goalProj" data-v="${i}">${n}<small>${st?st.length+' small steps':c+' times'}, about ${w} weeks</small></button>`).join('')}</section>
+  <h2>Your own</h2><section class="card"><button class="pick" data-act="goalOwn" data-v="week">A habit, some days each week<small>It gets a button on Today</small></button><button class="pick" data-act="goalOwn" data-v="list">A project with small steps</button><button class="pick" data-act="goalOwn" data-v="count">Something to do a number of times</button></section>`);
+  dlg.scrollTop=0;
+}
+function openGoal(g,isNew){
+  draftGoal=isNew?g:null;const own=isNew==='own',opt=(a,b,f)=>Array.from({length:b-a+1},(_,i)=>a+i).map(n=>`<option value="${n}" ${n===g.n?'selected':''}>${f(n)}</option>`).join('');
+  const night=g.k==='sleep'||g.k==='bed',F=[];
+  if(g.done){open(dHead('Accomplished')+`<section class="card"><h3>${esc(gName(g))}</h3><p class="muted">Finished ${fmt(g.done,{month:'long',day:'numeric',year:'numeric'})}</p></section>${g.k==='books'||g.k==='draft'?'':`<button class="btn" data-act="goalBack" data-v="${esc(g.id)}">Start it again</button>`}<button class="btn text" style="color:var(--warm);margin-left:8px" data-act="goalDrop" data-v="${esc(g.id)}">Remove</button>`);return;}
+  if(own||g.k==='list'||g.k==='count')F.push(`<label class="f"><span>${g.k==='hab'?'Habit':'What do you want to do?'}</span><input type="text" name="name" value="${esc(g.name)}" required maxlength="60" autocomplete="off" placeholder="${{hab:'Stretch before bed',list:'Repaint the hallway',count:'Swim with the kids'}[g.k]}"></label>`);
+  if(g.k==='sleep')F.push(`<label class="f"><span>Hours of sleep</span><input type="number" name="at" inputmode="decimal" step="0.5" min="4" max="10" value="${g.at}" required></label>`);
+  if(g.k==='bed'||g.k==='cofAt')F.push(`<label class="f"><span>${g.k==='bed'?'In bed by':'Last coffee before'}</span><input type="time" name="at" value="${g.at}" required></label>`);
+  if(g.k==='steps')F.push(`<label class="f"><span>Steps in a day</span><input type="number" name="at" inputmode="numeric" min="500" step="1" value="${g.at}" required></label>`);
+  if(g.k==='cof')F.push(`<label class="f"><span>Coffees in a day, at most</span><input type="number" name="at" inputmode="numeric" min="0" step="1" value="${g.at}" required></label>`);
+  if(WEEKLY[g.k]&&g.k!=='words')F.push(`<label class="f"><span>How often</span><select name="n">${opt(1,7,n=>many(n,night?'night':'day'))}</select></label>`);
+  if(['words','books','draft','count'].includes(g.k))F.push(`<label class="f"><span>${{words:'Words each week',books:'Books to finish',draft:'Total words to reach',count:'How many times'}[g.k]}</span><input type="number" name="n" inputmode="numeric" min="1" step="1" value="${g.n}" required></label>`);
+  if(g.k==='list')F.push(`<label class="f"><span>Small steps, one per line</span><textarea name="steps" rows="5">${esc((g.steps||[]).map(s=>s.t).join('\n'))}</textarea></label>`);
+  if(!WEEKLY[g.k])F.push(`<label class="f"><span>Finish by, if you want a date</span><input type="date" name="by" value="${g.by||''}" style="width:100%;min-height:46px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:16px;color-scheme:var(--cs)"></label>`);
+  open(dHead(isNew?'New goal':'Change goal')+`${own||g.k==='list'||g.k==='count'?'':`<h3 style="margin-bottom:14px">${esc(g.k==='hab'?habName(g):{sleep:'Sleep',bed:'Bedtime',steps:'Steps',cof:'Coffee',cofAt:'Last coffee',words:'Writing',books:'Reading',draft:S.write.name||'Your draft'}[g.k])}</h3>`}<form data-form="goal" data-v="${esc(g.id||'')}">${F.join('')}<button class="btn main" style="width:100%">${isNew?'Add goal':'Save'}</button></form>
+  ${isNew?'':`<div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn" data-act="goalDone" data-v="${esc(g.id)}">Mark as accomplished</button><button class="btn text" style="color:var(--warm)" data-act="goalDrop" data-v="${esc(g.id)}">Let it go</button></div>`}`);
+}
+const goalOf=v=>S.goals.find(g=>g.id===v);
+function setN(g,n){const m=monday(today());if(n===g.n)return;g.lv=(g.lv||[['0',g.n]]).filter(x=>x[0]!==m);g.lv.push([m,n]);g.n=n;}
 
 /* ───────── trends ───────── */
 const METRICS={mood:['Mood',v=>v,'Low','High'],energy:['Energy',v=>v,'Low','High'],sleep:['Sleep',v=>v<6?1:v<7?2:v<8?3:v<9?4:5,'Under 6 h','9 h or more'],hab:['Habits',v=>Math.min(5,Math.floor(v/20)+1),'Few','All'],steps:['Steps',v=>Math.min(5,Math.floor(v/2500)+1),'Under 2,500','10,000 or more']};
@@ -714,6 +858,16 @@ function openWrite(){const W=S.write;open(dHead('Writing project')+`<form data-f
 function listText(){const p=planOf(week);return[...groceries(week).map(([a,l])=>{const r=l.filter(i=>!p.ticks[i.id]);return r.length?a+'\n'+r.map(i=>'- '+(i.amt?i.amt+' ':'')+i.name).join('\n'):'';}),p.extra.some(e=>!e.done)?'Also\n'+p.extra.filter(e=>!e.done).map(e=>'- '+e.text).join('\n'):''].filter(Boolean).join('\n\n');}
 function fhPick(title,recipe){const date=add(pk.week,pk.day);dlg.close();fhDo('saveMeal',{date,title,recipe},()=>{FH=FH||{};FH.meals=(FH.meals||[]).filter(m=>m.id!==date).concat({id:date,title,recipe});});toast('Added to Family Hub');}
 const ACT={
+  goalNew(){openIdeas();return 1;},goalEdit(v){openGoal(goalOf(v));return 1;},
+  goalIdea(v){openGoal({...ideaList[+v].g},'idea');return 1;},
+  goalProj(v){const[n,w,st,c]=PROJECTS[+v];openGoal({k:st?'list':'count',name:n,by:add(today(),w*7),...(st?{steps:st.map(t=>({t}))}:{n:c})},'idea');return 1;},
+  goalOwn(v){openGoal(v==='week'?{k:'hab',n:3}:v==='list'?{k:'list',steps:[]}:{k:'count',n:5},'own');return 1;},
+  goalUp(v,b){const g=goalOf(v);g.c=Math.max(0,num(g.c)+ +b.dataset.n);settle();},
+  goalN(v,b){const g=goalOf(v);setN(g,+b.dataset.n);g.ask=monday(today());toast('Goal updated');},
+  goalKeep(v){goalOf(v).ask=monday(today());},
+  goalDone(v){const g=goalOf(v);g.done=today();if(WEEKLY[g.k]){const p=pastWeeks(g);if(p.length)g.met=[p.filter(Boolean).length,p.length];}(g.steps||[]).forEach(s=>{s.d=s.d||today();});dlg.close();toast('Well done');},
+  goalBack(v){const g=goalOf(v);delete g.done;delete g.met;if(WEEKLY[g.k]){g.start=today();delete g.lv;delete g.ask;}if(g.k==='count')g.c=0;(g.steps||[]).forEach(s=>delete s.d);delete g.by;dlg.close();},
+  goalDrop(v){if(!confirm('Remove this goal? Your daily log stays as it is.'))return 1;S.goals=S.goals.filter(g=>g.id!==v);dlg.close();},
   tab(v){tab=v;render();scrollTo(0,0);},
   sleep(v){const d=dayOf(tday);d.sleep=d.sleep==null?7.5:Math.min(14,Math.max(0,d.sleep+ +v));},
   rate(v,b){const d=dayOf(tday),k=b.dataset.k;if(d[k]===+v)delete d[k];else d[k]=+v;},
@@ -765,12 +919,23 @@ document.addEventListener('submit',e=>{
     const l=i.log[i.log.length-1];if(D.date&&D.date!==l){i.log=[...i.log.slice(0,-1),D.date].sort();}if(!D.date)i.log=i.log.slice(0,-1);dlg.close();}
   if(k==='own'&&useFH()){fhPick(x,null);return;}
   if(k==='own'){planOf(pk.week).meals.push({k:uid(),day:pk.day,title:x,ings:[],scale:1});dlg.close();}
+  if(k==='goal'){
+    let g=goalOf(f.dataset.v);const nw=!g;if(nw)g={...draftGoal};
+    if(D.name!=null){const n=D.name.trim();if(!n)return;g.name=n;}
+    if(g.k==='hab'&&!g.h){let h=S.habits.find(h=>norm(h.name)===norm(g.name));if(!h){h={id:uid(),name:g.name.slice(0,30),g:'any'};S.habits.push(h);}g.h=h.id;
+      if(S.goals.some(x=>!x.done&&x.k==='hab'&&x.h===g.h)){toast('You already have a goal for '+h.name);return;}}
+    if(D.at!=null)g.at=g.k==='bed'||g.k==='cofAt'?D.at:num(D.at);
+    if(D.steps!=null){const old=g.steps||[];g.steps=D.steps.split('\n').map(t=>t.trim()).filter(Boolean).slice(0,30).map(t=>old.find(s=>s.t===t)||{t});}
+    if(D.by!=null){if(D.by)g.by=D.by;else delete g.by;}
+    const n=Math.max(1,Math.round(num(D.n)));if(D.n!=null){if(nw||!WEEKLY[g.k])g.n=n;else setN(g,n);}
+    if(nw){Object.assign(g,{id:uid(),start:today(),o:Date.now()});S.goals.push(g);tab='goals';}
+    draftGoal=null;dlg.close();toast(nw?'Goal added':'Saved');settle();save();render();if(nw)scrollTo(0,0);return;}
   if(k==='words'){const n=Math.round(num(x));S.write.log[today()]=num(S.write.log[today()])+n;toast(n>0?`${n0(n)} words added`:'Word count updated');}
   if(k==='habit'){S.habits.push({id:uid(),name:x,g:'any'});save();openSettings();}
   if(k==='wset'){S.write.name=D.name.trim();S.write.target=num(D.target);S.write.start=num(D.start);dlg.close();}
   if(k==='book'){let b=S.books.find(b=>b.k===f.dataset.v);if(!b){b={k:uid(),pct:0};S.books.unshift(b);}
     if(D.status==='done'&&b.status!=='done')b.fin=today();Object.assign(b,{title:D.title.trim(),author:D.author.trim(),status:D.status,rating:num(D.rating)});dlg.close();}
-  save();render();
+  settle();save();render();
 });
 document.addEventListener('change',e=>{
   const el=e.target,c=el.dataset.chg,v=el.dataset.v;if(!c)return;
@@ -780,6 +945,7 @@ document.addEventListener('change',e=>{
   if(c==='cofAt'){const d=dayOf(tday);if(el.value)d.cofAt=el.value;else delete d.cofAt;}
   if(c==='steps'){if(el.value==='')delete S.health[tday];else S.health[tday]={steps:Math.max(0,Math.round(num(el.value)))};}
   if(c==='grp')S.habits.find(h=>h.id===v).g=el.value;
+  if(c==='gstep'){const x=goalOf(v).steps[+el.dataset.i];if(el.checked)x.d=today();else delete x.d;settle();}
   if(c==='fhTick'){const g=FH.groceries.find(g=>g.id===v),done=el.checked;fhDo('tickGroceries',{items:[{id:v,done}]},()=>{g.done=done;});return;}
   if(c==='pct')S.books.find(b=>b.k===v).pct=+el.value;
   if(c==='budget')S.budget=Math.max(0,num(el.value));
