@@ -8,13 +8,13 @@ Keeps your data safe, and the same on every device.
 
 1. Make a new Google Sheet and name it **Home Hub data**. Keep it private.
 2. Choose **Extensions > Apps Script**. Delete what's there, paste in everything from `Code.gs`, and save.
-3. In **Project Settings** (the gear), check that the time zone is yours.
-4. Pick **setup** in the toolbar and press **Run**. Google warns that the app isn't verified, because it's your own script: choose **Advanced**, go to the project, and **Allow**.
-5. Copy **Your hub key** from the log.
-6. Choose **Deploy > New deployment > Web app**. Set **Execute as** to **Me** and **Who has access** to **Anyone**. Deploy, and copy the address that ends in `/exec`.
-7. In the hub, open **Settings > Google Sheet backup**, paste both, and press **Connect**.
+3. In **Project Settings** (the gear), tick **Show "appsscript.json" manifest file in editor**. Back in the editor, open that file, replace what's there with this folder's `appsscript.json`, and save. It limits the script to this one sheet plus view-only Drive. Change the time zone in it if yours is different.
+4. Open `Code.gs`, pick **setup** in the toolbar and press **Run**. Google warns that the app isn't verified, because it's your own script: choose **Advanced**, go to the project, and **Allow**.
+5. Choose **Deploy > New deployment > Web app**. Set **Execute as** to **Me** and **Who has access** to **Anyone**. Deploy, and copy the address that ends in `/exec`.
+6. In the sheet's new **Connect** tab, paste that address into cell **B1**. Then copy cell **B3**.
+7. In the hub, open **Settings > Google Sheet backup**, paste it into the first box, and press **Connect**.
 
-"Anyone" lets your phone reach the script without signing in. The script refuses anything without your key. Never put the key or the address on GitHub.
+"Anyone" lets your phone reach the script without signing in. The script refuses anything without your key. Never put the key or the address on GitHub. If the key ever gets out, run **resetKey**, then connect each device again with the new B3.
 
 For a second device, press **Copy for another device** in Settings and paste it into the first box there.
 
@@ -26,11 +26,9 @@ In Family Hub, open **Settings > Copy connection link**. In Home Hub, paste it u
 
 ## 3. Money, from Household money
 
-1. In the same Apps Script project, press **+ > Script**, name it `Money`, and paste in `Money.gs`.
-2. Pick **testMoney** and press **Run**. Google asks for access to your Drive. The script only looks for one file, `home-hub-money.json`, but Google can't limit the permission to that.
-3. Choose **Deploy > Manage deployments**, press the pencil, pick **New version**, and deploy.
+Nothing extra to install: `Code.gs` already looks for a file called `home-hub-money.json` in your Google Drive and shows it in the hub. Google can't limit Drive access to one file, so the permission covers viewing all of Drive, but the script only looks for that one name and can't change anything.
 
-The file comes from the Household money update, and has to be in the same Google account as the Sheet.
+The file comes from the Household money update, and has to be in the same Google account as the Sheet. If you don't want the money tile, leave the `drive.readonly` line out of `appsscript.json` and delete `readMoney_() ? 'Found your money summary.' : ` from `setup`. The backup works the same.
 
 ## 4. Steps from Apple Health
 
@@ -41,7 +39,7 @@ Make a shortcut in the iPhone's **Shortcuts** app. Button names can differ a lit
 3. **Calculate Statistics**: Sum of the health samples.
 4. **Format Date**: the adjusted date, with the custom format `yyyy-MM-dd`.
 5. **Get Contents of URL**: your `/exec` address. Method **POST**, request body **JSON**, with these text fields:
-   - `key`: your hub key
+   - `key`: your hub key (cell B2 in the Connect tab)
    - `action`: `steps`
    - `steps`: the statistics result
    - `date`: the formatted date

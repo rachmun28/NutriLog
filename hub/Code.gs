@@ -1,6 +1,6 @@
 /**
  * Home Hub backup. Lives in your own Google Sheet, and only answers requests that carry your key.
- * First time: choose "setup" in the toolbar, press Run, approve, and copy the key from the log.
+ * First time: choose "setup" in the toolbar, press Run and approve. Your key goes in the "Connect" tab.
  *
  * Tabs it keeps: "Daily" and "Funny things" are for you to read and chart. "Hub data" is the backup itself.
  */
@@ -8,7 +8,14 @@ function setup() {
   var p = PropertiesService.getScriptProperties();
   if (!p.getProperty('KEY')) p.setProperty('KEY', newKey_());
   sheet_('Hub data');
-  Logger.log('Your hub key: ' + p.getProperty('KEY'));
+  var s = sheet_('Connect');
+  s.getRange(1, 1, 4, 2).setValues([
+    ['Web app address', s.getRange(1, 2).getValue()],
+    ['Hub key', p.getProperty('KEY')],
+    ['Copy this into Home Hub', ''],
+    ['You can delete this tab once every device is connected.', '']]);
+  s.getRange(3, 2).setFormula('=B1&"|"&B2');
+  Logger.log('Ready. Your connection is in the Connect tab. ' + (readMoney_() ? 'Found your money summary.' : 'No money summary yet.'));
 }
 
 // Run this if the key ever leaks. Every device then needs the new key.
@@ -55,10 +62,20 @@ function rows_() {
 function load_() {
   var units = {};
   rows_().forEach(function (r) { if (r[0]) units[r[0]] = { t: +r[1], v: JSON.parse(r[2]) }; });
-  // The money summary is optional. It needs Money.gs in this project too.
+  // The money summary is optional. The backup still works without it.
   var money = null;
-  if (typeof readMoney_ === 'function') { try { money = readMoney_(); } catch (err) { console.error(err); } }
+  try { money = readMoney_(); } catch (err) { console.error(err); }
   return { units: units, money: money };
+}
+
+// Optional: the newest home-hub-money.json in your Drive, for the money tile. Only reads, and only that file name.
+function readMoney_() {
+  var files = DriveApp.getFilesByName('home-hub-money.json'), newest = null;
+  while (files.hasNext()) {
+    var f = files.next();
+    if (!f.isTrashed() && (!newest || f.getLastUpdated() > newest.getLastUpdated())) newest = f;
+  }
+  return newest ? JSON.parse(newest.getBlob().getDataAsString()) : null;
 }
 
 // The newer version of each piece wins, so an old device can't overwrite newer data.

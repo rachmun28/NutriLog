@@ -1398,7 +1398,7 @@ function doPost(e) {
         ['Date','Meal','Food','Brand','Size','Qty','Cal','Pro','Carb','Fat','Src','Time'],
         (d.rows||[]).map(function(r){
           return [r.date,r.meal,r.name,r.brand||'',r.size||'',r.qty,r.cal,r.pro,r.carb,r.fat,r.src||'',r.t||''];
-        }), [1,2,3,4,5,11], d.confirmEmpty);
+        }), [2,3,4,5,11], d.confirmEmpty, 1);
     }
 
     if (d.action === 'syncFoods') {
@@ -1418,7 +1418,7 @@ function doPost(e) {
 }
 
 // Replaces the sheet contents in one write. Refuses to replace real data with nothing.
-function writeAll(ss, name, head, rows, textCols, confirmEmpty) {
+function writeAll(ss, name, head, rows, textCols, confirmEmpty, dateCol) {
   var s = ss.getSheetByName(name) || ss.insertSheet(name);
   var old = Math.max(s.getLastRow() - 1, 0);
   if (!rows.length && old > 0 && !confirmEmpty) throw new Error('Refused to clear ' + name);
@@ -1427,6 +1427,8 @@ function writeAll(ss, name, head, rows, textCols, confirmEmpty) {
     var need = rows.length + 1 - s.getMaxRows();
     if (need > 0) s.insertRowsAfter(s.getMaxRows(), need);
     textCols.forEach(function(c){ s.getRange(2,c,rows.length,1).setNumberFormat('@'); });
+    // Real dates, so charts, pivots and formulas on other tabs can use them.
+    if (dateCol) s.getRange(2,dateCol,rows.length,1).setNumberFormat('yyyy-mm-dd');
     s.getRange(2,1,rows.length,head.length).setValues(rows);
   }
   if (old > rows.length) s.getRange(rows.length+2,1,old-rows.length,head.length).clearContent();
