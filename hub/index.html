@@ -224,6 +224,7 @@ function flat(x){
   return u;
 }
 function apply(k,v){                       // put one unit from the backup into S (null = it was deleted)
+  if(k==='m/now'){if(v)localStorage.setItem('hub_move',JSON.stringify(v));return;}   // from Daily Move's own backup
   const i=k.indexOf('/'),t=k.slice(0,i),id=k.slice(i+1),obj={d:S.days,w:S.weeks,p:S.plan,h:S.health,n:S.write.log}[t];
   if(obj){if(v==null)delete obj[id];else obj[id]=v;return;}
   const list={q:'quotes',b:'books',s:'spend',l:'last',g:'goals'}[t];
@@ -303,7 +304,9 @@ function food(day){
   return {cal,n,goal};
 }
 function workout(){
-  const g=ls('dailyMoveSaveData_v9',null),i=dow(today()),s=g?.activeSchedule?.[i];if(!s)return null;
+  const c=ls('hub_move',null),i=dow(today()),g=ls('dailyMoveSaveData_v9',null);
+  if(c?.days?.[i]&&(!g||lsRaw('dm_conn')&&c.at>num(ls('dm_sync',{})?.t)))return{...c.days[i],week:c.week};
+  const s=g?.activeSchedule?.[i];if(!s)return null;
   const total=(s.ids||[]).length,done=((g.completedStatsByWeek||{})[g.currentWeek]||{})[i]||[];
   return {focus:s.focus,total,done:Math.min(total,done.length),week:g.currentWeek};
 }
@@ -559,13 +562,12 @@ function vToday(){
   if(!now)return nav+log;
   const fh=useFH(),fm=fh&&fhMeal(t),meals=fh?(fm?[{id:fm.recipe,title:fm.title}]:[]):(S.plan[mon]?.meals||[]).filter(m=>m.day===dow(t)),ev=fh?fhEvents():[];
   const due=S.last.filter(isDue),mem=S.quotes.filter(q=>q.date.slice(5)===t.slice(5)&&q.date<t),goal=(S.weeks[mon]||{}).goal;
-  return nav+(mem.length?`<section class="card"><p class="muted" style="margin-bottom:8px">On this day</p>${mem.map(q=>`<p class="say" style="margin:0 0 6px">${esc(q.text)} <span class="muted">${q.date.slice(0,4)}</span></p>`).join('')}</section>`:'')
+  return nav+`<div class="tiles">${tiles()}</div>`+(mem.length?`<section class="card"><p class="muted" style="margin-bottom:8px">On this day</p>${mem.map(q=>`<p class="say" style="margin:0 0 6px">${esc(q.text)} <span class="muted">${q.date.slice(0,4)}</span></p>`).join('')}</section>`:'')
   +due.map(i=>`<section class="card due row between"><span class="grow"><b style="font-weight:600">${esc(i.name)}</b><br><span class="muted">Last done ${ago(since(i))}</span></span><button class="btn" data-act="did" data-v="${esc(i.id)}">Done today</button></section>`).join('')
   +log+`<section class="card dinner"><p class="muted">Dinner tonight</p>${meals.length
      ?meals.map(m=>`<p class="big">${esc(m.title)}</p>${m.id?`<a href="/Family-Recipes/#/r/${encodeURIComponent(m.id)}">Open recipe</a>`:''}`).join('')
      :`<p class="big">Nothing planned yet</p><button class="btn main" data-act="pick" data-v="${dow(t)}" data-week="${mon}">Choose dinner</button>`}</section>
   ${ev.length?`<section class="card"><h3 style="margin-bottom:4px">Today’s calendar</h3>${ev.map(e=>`<div class="ln"><span class="grow">${esc(e.title)}</span><span class="muted">${timeOf(e)}</span></div>`).join('')}</section>`:''}
-  <div class="tiles">${tiles()}</div>
   ${goalsToday()}<button class="card row between" style="width:100%;text-align:left" data-act="tab" data-v="check"><span class="grow"><span class="muted">This week’s goal</span><br><b style="font-weight:600">${goal?esc(goal):'Set one goal for the week'}</b></span><span class="muted" aria-hidden="true">›</span></button>
   <h2>Your apps</h2><div class="apps">${[...APPS,...S.links.map(l=>[l.name,l.url])].map(([n,u])=>`<a href="${esc(u)}">${esc(n)}</a>`).join('')}</div>`;
 }

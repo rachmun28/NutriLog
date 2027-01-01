@@ -2,7 +2,7 @@
  * Home Hub backup. Lives in your own Google Sheet, and only answers requests that carry your key.
  * First time: choose "setup" in the toolbar, press Run and approve. Your key goes in the "Connect" tab.
  *
- * Tabs it keeps: "Daily" and "Funny things" are for you to read and chart. "Hub data" is the backup itself.
+ * Tabs it keeps: "Daily", "Funny things" and the "Daily Move" tabs are for you to read and chart. "Hub data" is the backup itself.
  */
 function setup() {
   var p = PropertiesService.getScriptProperties();
@@ -35,7 +35,7 @@ function doPost(e) {
     if (!key) throw new Error('Run "setup" in the script first.');
     if (req.key !== key) throw new Error('That hub key is not right.');
     lock.waitLock(20000);
-    if (req.action === 'load') out = load_();
+    if (req.action === 'load') out = load_((req.args || {}).only);
     else if (req.action === 'save') out = save_((req.args || {}).units || {});
     else if (req.action === 'steps') out = steps_(req);
     else throw new Error('Unknown action. The script may need updating.');
@@ -59,9 +59,11 @@ function rows_() {
   return n ? s.getRange(1, 1, n, 3).getValues() : [];
 }
 
-function load_() {
+// Daily Move asks for only its own rows ("m/"), and Home Hub doesn't need Daily Move's full save.
+function load_(only) {
   var units = {};
-  rows_().forEach(function (r) { if (r[0]) units[r[0]] = { t: +r[1], v: JSON.parse(r[2]) }; });
+  rows_().forEach(function (r) { if (r[0] && (only ? r[0].indexOf(only) === 0 : !/^m\/(save|part|days|lifts)/.test(r[0]))) units[r[0]] = { t: +r[1], v: JSON.parse(r[2]) }; });
+  if (only) return { units: units };
   // The money summary is optional. The backup still works without it.
   var money = null;
   try { money = readMoney_(); } catch (err) { console.error(err); }
@@ -124,6 +126,9 @@ function readable_(rows) {
     if (k.indexOf('h/') === 0) H[k.slice(2)] = v;
     if (k.indexOf('q/') === 0) Q.push(v);
     if (k === 'c/habits') habits = v;
+    if (k === 'm/days' || k === 'm/lifts') table_(k === 'm/days' ? 'Daily Move' : 'Daily Move lifts', v.head, v.rows.map(function (x) {
+      return x.map(function (c) { return typeof c === 'string' ? text_(c) : c; });
+    }));
   });
   var when = { am: ' (morning)', pm: ' (night)' };
   var head = ['Date', 'Mood', 'Energy', 'Sleep (h)', 'Bedtime, night before', 'Steps', 'Coffees', 'Last coffee', 'Sick day']

@@ -48,6 +48,10 @@ Run it once by hand and check that the reply says `"ok":true`. Then add a daily 
 
 You can always type steps in by hand instead.
 
+## 5. Daily Move backup
+
+Daily Move saves to this same Google Sheet, in the "Daily Move" tabs. In Daily Move, scroll to the bottom, press **Google backup** and paste cell B3 of the Connect tab. Do this once in each place you use the app, including the Home Screen icon. Home Hub's workout tile then works from the Home Screen too.
+
 ## Changing the script later
 
 Use **Deploy > Manage deployments > pencil > New version**. That keeps the same address.
